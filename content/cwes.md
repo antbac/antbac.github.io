@@ -1,0 +1,825 @@
+<!--
+  CWE reference content. One "# CWE-<id>" section per weakness.
+  Key/value lines directly under the heading are metadata.
+  Sections: Summary, Impact, Prevention (bullets), Quiz.
+  Quiz format:  "Q: question", then "- [ ] wrong" / "- [x] right", then "> explanation".
+  Source of ranking data: https://cwe.mitre.org/top25/archive/2025/2025_cwe_top25.html
+-->
+
+# CWE-79
+rank: 1
+score: 60.38
+kev: 7
+lastYear: 1
+name: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')
+short: Cross-site Scripting (XSS)
+category: Injection
+playground: xss
+
+## Summary
+The application puts user-controlled data into a web page without encoding it for the context it lands in (HTML body, attribute, JavaScript, URL). The browser can't tell the attacker's markup from the developer's, so it runs it.
+
+## Impact
+An attacker runs JavaScript in a victim's session: stealing session tokens, performing actions as the user, rewriting the page (phishing), or logging keystrokes.
+
+## Prevention
+- Use a templating engine that auto-escapes by default, and don't switch it off.
+- Encode output for the exact context (HTML text, attribute, JS string, URL) — escaping for one context does not protect another.
+- In browsers, prefer `textContent` / `setAttribute` over `innerHTML`; if you must render HTML, sanitize with a vetted library (e.g. DOMPurify).
+- Add a strict Content-Security-Policy and `HttpOnly` cookies as defense in depth.
+
+## Quiz
+Q: Which is the most reliable primary defense against XSS?
+- [ ] Blocking the word "script" in user input
+- [x] Context-aware output encoding (ideally automatic via the template engine)
+- [ ] Using HTTPS everywhere
+- [ ] Storing input in a database before displaying it
+> Blocklists are bypassed easily (e.g. `<img onerror=...>`). Encoding at output time, for the right context, neutralizes the data wherever it came from.
+
+Q: Data was HTML-escaped and then inserted inside a `<script>` block as a JS string. Is it safe?
+- [ ] Yes, HTML escaping covers every context
+- [x] No — JavaScript string context needs JavaScript encoding
+- [ ] Yes, as long as the page uses a CSP
+> Each context has its own special characters. HTML entities are not decoded inside `<script>` the way you'd expect, and quotes/backslashes/line breaks need JS-specific escaping.
+
+# CWE-89
+rank: 2
+score: 28.72
+kev: 4
+lastYear: 3
+name: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')
+short: SQL Injection
+category: Injection
+playground: sqli
+
+## Summary
+User input is concatenated into an SQL statement, so characters like `'` or `--` change the structure of the query instead of being treated as data.
+
+## Impact
+Reading or modifying any data in the database, bypassing logins, and in some setups executing commands on the database server.
+
+## Prevention
+- Use parameterized queries / prepared statements for every value.
+- Use an ORM's query builder correctly — raw-SQL escape hatches reintroduce the risk.
+- Identifiers (table/column names, sort direction) can't be parameterized: map them through an allow-list.
+- Run the application with a least-privilege database account.
+
+## Quiz
+Q: Why do prepared statements stop SQL injection?
+- [ ] They escape quotes automatically
+- [x] The query structure is sent separately from the values, so values can never become SQL syntax
+- [ ] They encrypt the query
+> The database parses the statement with placeholders first. Parameters are bound afterwards as pure data.
+
+Q: A user picks a column to sort by (`?sort=price`). How do you make `ORDER BY` safe?
+- [ ] Use a parameter placeholder for the column name
+- [x] Check the value against a fixed allow-list of column names
+- [ ] Remove spaces from the input
+> Placeholders only work for values, not identifiers. An allow-list guarantees only known column names reach the query.
+
+# CWE-352
+rank: 3
+score: 13.64
+kev: 0
+lastYear: 4
+name: Cross-Site Request Forgery (CSRF)
+short: Cross-Site Request Forgery (CSRF)
+category: Web & Requests
+
+## Summary
+The server accepts a state-changing request just because the browser attached the user's cookies. A malicious site can make the victim's browser send that request without the user intending it.
+
+## Impact
+Actions performed as the victim: changing email or password, transferring money, changing settings or permissions.
+
+## Prevention
+- Require an unpredictable anti-CSRF token (synchronizer or double-submit) on every state-changing request.
+- Set session cookies with `SameSite=Lax` or `Strict`.
+- Never change state with `GET` requests.
+- Use your framework's built-in CSRF protection rather than rolling your own.
+
+## Quiz
+Q: Why doesn't "the user is logged in" prove the request is legitimate?
+- [x] Browsers attach cookies automatically, even to requests triggered by other sites
+- [ ] Because sessions can expire
+- [ ] Because HTTPS can be intercepted
+> Ambient credentials (cookies, basic auth) are sent no matter which site initiated the request. CSRF tokens prove the request came from your own page.
+
+Q: Which request should NEVER change server state?
+- [x] GET
+- [ ] POST
+- [ ] DELETE
+> GET requests can be triggered by an `<img>` tag or a link, and they're often exempt from CSRF checks.
+
+# CWE-862
+rank: 4
+score: 13.28
+kev: 0
+lastYear: 9
+name: Missing Authorization
+short: Missing Authorization
+category: Access Control
+
+## Summary
+The application performs an action or returns data without checking whether the current user is allowed to. Often the check exists in the UI (a hidden button) but not on the server.
+
+## Impact
+Regular users reach admin functions, or anyone reads and modifies data that belongs to someone else.
+
+## Prevention
+- Enforce authorization on the server for every endpoint — hidden UI is not security.
+- Deny by default: make routes require a role/policy unless explicitly marked public.
+- Centralize checks (middleware, attributes/annotations, policies) so they can't be forgotten.
+- Write tests that call privileged endpoints as low-privilege users.
+
+## Quiz
+Q: The "Delete user" button only shows for admins. Is the endpoint protected?
+- [ ] Yes, regular users can't see the button
+- [x] No — anyone can send the HTTP request directly
+> Attackers talk to your API directly, not through your UI. Each request must be authorized on the server.
+
+Q: What's the safest default for a new route?
+- [x] Require authorization unless explicitly marked public
+- [ ] Public unless explicitly protected
+> Deny-by-default means a forgotten annotation fails closed instead of exposing the endpoint.
+
+# CWE-787
+rank: 5
+score: 12.68
+kev: 12
+lastYear: 2
+name: Out-of-bounds Write
+short: Out-of-bounds Write
+category: Memory Safety
+
+## Summary
+The program writes data past the end (or before the start) of a buffer. In memory-unsafe languages this silently corrupts neighbouring memory; memory-safe languages catch it at runtime.
+
+## Impact
+Corrupted data, crashes, and — very often — arbitrary code execution, because attackers can overwrite return addresses, function pointers or object metadata.
+
+## Prevention
+- Validate every index and length against the real buffer size before writing.
+- Prefer bounds-checked containers (`std::vector::at`, `std::span`, `std::string`) and memory-safe languages.
+- Compile with hardening: stack protector, `_FORTIFY_SOURCE`, ASan in testing, and fuzz your parsers.
+- In managed languages, avoid `unsafe`/native code paths unless necessary — that's where this bug comes back.
+
+## Quiz
+Q: In Java, writing `arr[10]` on a 10-element array...
+- [ ] Silently corrupts memory
+- [x] Throws ArrayIndexOutOfBoundsException
+- [ ] Is a compile error
+> Managed runtimes check bounds. The bug becomes a crash (denial of service) instead of memory corruption — unless you use unsafe/native code.
+
+Q: Why is an out-of-bounds write in C so dangerous?
+- [ ] It always crashes immediately
+- [x] It can overwrite control data like return addresses, enabling code execution
+- [ ] It only affects performance
+> Nothing stops the write, so attackers can shape adjacent memory to hijack control flow.
+
+# CWE-22
+rank: 6
+score: 8.99
+kev: 10
+lastYear: 5
+name: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')
+short: Path Traversal
+category: Files & Data
+playground: path
+
+## Summary
+A file path is built from user input, and sequences like `../` or absolute paths let the user escape the intended directory.
+
+## Impact
+Reading secrets (config files, keys, `/etc/passwd`), overwriting files, or achieving code execution by writing into executable locations.
+
+## Prevention
+- Prefer indirect references: map an ID to a filename on the server instead of accepting paths.
+- If you must accept a name, canonicalize (resolve) the full path and verify it is still inside the base directory.
+- Reject absolute paths and path separators when only a simple file name is expected.
+- Run with least privilege so the process can't read sensitive files anyway.
+
+## Quiz
+Q: Why is removing "../" from the input not enough?
+- [ ] It is enough
+- [x] Inputs like "....//" become "../" after one pass, and absolute paths or encodings bypass it
+> Filtering is fragile. Resolve the final path and check it's inside the allowed directory.
+
+Q: What's the robust check?
+- [x] Resolve the full canonical path, then verify it starts with the canonical base directory
+- [ ] Check that the name ends with ".txt"
+- [ ] URL-decode the input once
+> Canonicalization removes `..`, symlinks and redundant separators, so the containment check sees the real target.
+
+# CWE-416
+rank: 7
+score: 8.47
+kev: 14
+lastYear: 8
+name: Use After Free
+short: Use After Free
+category: Memory Safety
+
+## Summary
+Memory is used after it has been freed. The allocator may have handed that memory to something else, so the stale pointer now reads or writes another object.
+
+## Impact
+Crashes and frequently arbitrary code execution — attackers groom the heap so the freed slot is refilled with data they control (e.g. a fake vtable).
+
+## Prevention
+- Use RAII and smart pointers (`std::unique_ptr`, `std::shared_ptr`) instead of manual `delete`/`free`.
+- Set pointers to `NULL` after freeing and keep a single clear owner for each allocation.
+- Beware of iterators/references into containers that may reallocate.
+- Test with AddressSanitizer and fuzzing; in managed code, watch out for disposed objects and native handles.
+
+## Quiz
+Q: Which C++ tool most directly prevents use-after-free from manual ownership mistakes?
+- [x] std::unique_ptr / RAII ownership
+- [ ] Using `int` instead of `size_t`
+- [ ] Adding more comments
+> RAII ties the lifetime of memory to an owner object, removing manual `delete` calls and the dangling pointers they leave.
+
+Q: In a garbage-collected language, what's the closest equivalent bug?
+- [ ] There is none at all
+- [x] Using an object after it was disposed/closed (e.g. a closed stream or native handle)
+> GC prevents raw use-after-free, but resources with explicit lifetimes (handles, buffers from pools, native memory) can still be used after release.
+
+# CWE-125
+rank: 8
+score: 7.88
+kev: 3
+lastYear: 6
+name: Out-of-bounds Read
+short: Out-of-bounds Read
+category: Memory Safety
+
+## Summary
+The program reads past the boundaries of a buffer, typically because a length or index comes from untrusted input and isn't validated.
+
+## Impact
+Leaking secrets from adjacent memory (Heartbleed is the classic example), bypassing ASLR, or crashing.
+
+## Prevention
+- Never trust lengths from the network or files — check them against the actual data size.
+- Use bounds-checked accessors and slices/spans that carry their length.
+- Avoid APIs that return uninitialized memory (e.g. `Buffer.allocUnsafe`) for data you send out.
+- Fuzz parsers and run tests under AddressSanitizer.
+
+## Quiz
+Q: A packet says "my payload is 64 KB" but only 1 byte arrives. The server echoes back 64 KB. What happened?
+- [x] An out-of-bounds read leaked adjacent memory
+- [ ] A buffer overflow wrote past the buffer
+- [ ] Nothing — this is fine
+> That's Heartbleed: the attacker-supplied length was trusted, so the server read and returned memory beyond the real payload.
+
+Q: Which check prevents it?
+- [ ] Check the claimed length is positive
+- [x] Check the claimed length is ≤ the number of bytes actually received
+> The claimed length must be validated against the real buffer size.
+
+# CWE-78
+rank: 9
+score: 7.85
+kev: 20
+lastYear: 7
+name: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')
+short: OS Command Injection
+category: Injection
+playground: cmd
+
+## Summary
+User input is placed into a command line that is run by a shell, so characters like `;`, `&&`, `|` or `$( )` start additional commands.
+
+## Impact
+Full command execution on the server with the application's privileges — the most actively exploited weakness on the 2025 list by KEV count.
+
+## Prevention
+- Avoid the shell: use a library API instead of calling an external program when possible.
+- If you must run a program, pass arguments as an array (argv) with no shell, and use `--` before user values.
+- Validate input against a strict allow-list (e.g. a hostname regex).
+- Never build command strings with concatenation or interpolation.
+
+## Quiz
+Q: Which is safe?
+- [ ] `os.system("ping -c 1 " + host)`
+- [x] `subprocess.run(["ping", "-c", "1", "--", host])`
+- [ ] `subprocess.run("ping -c 1 " + host, shell=True)`
+> Passing an argument array without a shell means `;` and `&&` are just characters in one argument.
+
+Q: Even with an argv array, what can still go wrong?
+- [x] A value beginning with `-` may be read as an option (argument injection)
+- [ ] Nothing at all
+> That's why validation and the `--` end-of-options marker still matter.
+
+# CWE-94
+rank: 10
+score: 7.57
+kev: 7
+lastYear: 11
+name: Improper Control of Generation of Code ('Code Injection')
+short: Code Injection
+category: Injection
+
+## Summary
+The application builds code from user input and executes it — via `eval`, dynamic compilation, expression/template engines, or scripting hosts.
+
+## Impact
+Arbitrary code execution inside the application process.
+
+## Prevention
+- Never pass user input to `eval`, `exec`, `Function`, script engines or runtime compilers.
+- Parse data with data parsers (`JSON.parse`, `ast.literal_eval`) or write a small domain-specific parser.
+- If you need user formulas, use a sandboxed, purpose-built expression library with a restricted grammar.
+- Don't let users control template source code (server-side template injection).
+
+## Quiz
+Q: A calculator endpoint runs `eval(expression)`. What's the right fix?
+- [ ] Block the word "import"
+- [x] Parse the expression with a restricted grammar that only allows numbers and operators
+- [ ] Wrap eval in try/catch
+> Blocklists on eval are routinely bypassed. A dedicated parser can only ever produce arithmetic.
+
+Q: What's a safe way to turn the string `"[1, 2, 3]"` into a list in Python?
+- [ ] eval()
+- [x] json.loads() or ast.literal_eval()
+> These only parse literals — they can't call functions.
+
+# CWE-120
+rank: 11
+score: 6.96
+kev: 0
+lastYear: N/A
+name: Buffer Copy without Checking Size of Input ('Classic Buffer Overflow')
+short: Classic Buffer Overflow
+category: Memory Safety
+
+## Summary
+Data is copied into a fixed-size buffer without checking that it fits — the textbook `strcpy(buf, input)` bug.
+
+## Impact
+Memory corruption leading to crashes or code execution.
+
+## Prevention
+- Never use unbounded copy functions (`strcpy`, `strcat`, `gets`, `sprintf`).
+- Use size-aware functions (`snprintf`, `strncpy` + explicit termination, `memcpy` with checked length) or `std::string`.
+- Check the input length before copying and reject what doesn't fit.
+- Enable compiler hardening and static analysis that flags banned functions.
+
+## Quiz
+Q: Which function is inherently unsafe and should never be used?
+- [x] gets()
+- [ ] fgets()
+- [ ] snprintf()
+> `gets` has no way to know the buffer size; it was removed from C11.
+
+Q: What does a classic buffer overflow have in common with CWE-787?
+- [x] It's a specific way to cause an out-of-bounds write
+- [ ] Nothing, they are unrelated
+> CWE-120 is a child of the broader out-of-bounds write weakness: the overflow happens during a copy.
+
+# CWE-434
+rank: 12
+score: 6.87
+kev: 4
+lastYear: 10
+name: Unrestricted Upload of File with Dangerous Type
+short: Unrestricted File Upload
+category: Files & Data
+
+## Summary
+Users can upload files of any type to a location where they're executed or served — e.g. a `.php` or `.jsp` file dropped into the web root.
+
+## Impact
+Remote code execution (web shells), stored XSS via HTML/SVG uploads, or malware distribution.
+
+## Prevention
+- Allow-list extensions *and* verify content (magic bytes); never trust the client's Content-Type.
+- Generate your own random file names; never use the uploaded name for storage.
+- Store uploads outside the web root (or in object storage) and serve them with `Content-Disposition: attachment` and a safe Content-Type.
+- Enforce size limits.
+
+## Quiz
+Q: The server checks `Content-Type: image/png`. Is that enough?
+- [ ] Yes
+- [x] No — that header is chosen by the client and trivially forged
+> Validate the extension against an allow-list and inspect the content; store with a server-generated name.
+
+Q: Why store uploads outside the web root?
+- [x] So the web server never executes or directly serves them as code
+- [ ] To save disk space
+> Even if a dangerous file slips through, it can't be requested and run.
+
+# CWE-476
+rank: 13
+score: 6.41
+kev: 0
+lastYear: 21
+name: NULL Pointer Dereference
+short: NULL Pointer Dereference
+category: Memory Safety
+
+## Summary
+The program uses a pointer or reference that is null — often a lookup or allocation result that wasn't checked.
+
+## Impact
+Crashes (denial of service). In C/C++ kernels or with mapped low memory it can occasionally be escalated further.
+
+## Prevention
+- Check return values of allocations and lookups before use.
+- Use types that express absence: `Optional`, nullable reference types (C#), `std::optional`, type checkers (mypy/TypeScript strict).
+- Fail gracefully with a clear error instead of crashing the process.
+
+## Quiz
+Q: In C#, what feature helps catch null dereferences at compile time?
+- [x] Nullable reference types (`#nullable enable`)
+- [ ] The `dynamic` keyword
+- [ ] `unsafe` blocks
+> With nullable reference types, the compiler warns when you dereference something that might be null.
+
+Q: Why is a NULL dereference a *security* issue in a web service?
+- [x] An attacker who can trigger it repeatedly can crash the service (denial of service)
+- [ ] It isn't
+> Availability is part of security. Unhandled exceptions or segfaults from attacker input are DoS vectors.
+
+# CWE-121
+rank: 14
+score: 5.75
+kev: 4
+lastYear: N/A
+name: Stack-based Buffer Overflow
+short: Stack-based Buffer Overflow
+category: Memory Safety
+
+## Summary
+A buffer on the stack (a local array) is overflowed. Because return addresses live on the stack, this is the classic route to hijacking control flow.
+
+## Impact
+Code execution by overwriting the saved return address or other stack data; crashes.
+
+## Prevention
+- Bounds-check all writes into local arrays; prefer `std::array::at`, `std::string`, `std::vector`.
+- Avoid `alloca` and variable-length arrays with attacker-controlled sizes.
+- Compile with stack canaries (`-fstack-protector-strong`), `_FORTIFY_SOURCE`, and keep ASLR/NX enabled.
+
+## Quiz
+Q: What does a stack canary do?
+- [x] Detects overwritten stack data before the function returns and aborts
+- [ ] Prevents all buffer overflows
+- [ ] Encrypts the stack
+> A canary is a secret value next to the return address. If an overflow changes it, the program aborts instead of returning into attacker data. It mitigates, but doesn't fix, the bug.
+
+Q: In managed languages, what's the stack-overflow risk instead?
+- [x] Unbounded recursion causing a StackOverflowError/crash (DoS)
+- [ ] Return address overwrite
+> Bounds checks prevent stack smashing, but attacker-controlled recursion depth (e.g. deeply nested JSON) can still exhaust the stack.
+
+# CWE-502
+rank: 15
+score: 5.23
+kev: 11
+lastYear: 16
+name: Deserialization of Untrusted Data
+short: Insecure Deserialization
+category: Files & Data
+
+## Summary
+The application deserializes attacker-controlled data with a format that can instantiate arbitrary types (pickle, Java serialization, BinaryFormatter, YAML with tags). Object construction and "magic" methods run attacker-chosen code paths ("gadget chains").
+
+## Impact
+Remote code execution, often pre-authentication.
+
+## Prevention
+- Don't deserialize untrusted data with native object serializers — use data-only formats like JSON into explicit DTOs.
+- If a polymorphic serializer is required, use strict type allow-lists.
+- Sign (HMAC) serialized data you round-trip through clients, and verify before parsing.
+- Use safe loaders (`yaml.safe_load`, Jackson without default typing).
+
+## Quiz
+Q: Which Python call is dangerous on untrusted input?
+- [x] pickle.loads(data)
+- [ ] json.loads(data)
+> Pickle can invoke arbitrary callables during loading (`__reduce__`). JSON only produces plain data.
+
+Q: Why can merely *loading* an object lead to code execution?
+- [x] Deserializers call constructors/magic methods that attackers can chain together (gadgets)
+- [ ] They can't — code only runs when you call methods afterwards
+> Gadget chains abuse code that runs automatically during deserialization.
+
+# CWE-122
+rank: 16
+score: 5.21
+kev: 6
+lastYear: N/A
+name: Heap-based Buffer Overflow
+short: Heap-based Buffer Overflow
+category: Memory Safety
+
+## Summary
+A buffer allocated on the heap (`malloc`/`new`) is overflowed, frequently because the allocation size was computed wrongly (integer overflow, off-by-one, missing terminator).
+
+## Impact
+Heap metadata or neighbouring objects are corrupted, often leading to code execution.
+
+## Prevention
+- Compute sizes with overflow checks (`calloc`, `__builtin_mul_overflow`, or size limits).
+- Remember the `+1` for string terminators — or use `std::string`/`std::vector`.
+- Validate lengths before copying into allocated buffers.
+- Fuzz and test with AddressSanitizer.
+
+## Quiz
+Q: `malloc(count * sizeof(item))` — what can go wrong if `count` is attacker-controlled?
+- [x] The multiplication overflows, allocating a tiny buffer that's then overflowed
+- [ ] Nothing, malloc checks it
+> Integer overflow in size calculations is a classic root cause of heap overflows. Use `calloc` or check before multiplying.
+
+Q: `char *p = malloc(strlen(s)); strcpy(p, s);` — what's wrong?
+- [x] No room for the NUL terminator: one-byte heap overflow
+- [ ] Nothing
+> `strlen` doesn't count the terminator. Off-by-one heap overflows are exploitable.
+
+# CWE-863
+rank: 17
+score: 4.14
+kev: 4
+lastYear: 18
+name: Incorrect Authorization
+short: Incorrect Authorization
+category: Access Control
+
+## Summary
+An authorization check exists but is wrong: it checks the wrong thing, trusts client-supplied data (like a role in a cookie or request body), or uses flawed logic.
+
+## Impact
+Privilege escalation and unauthorized access, often harder to spot than a missing check because the code "looks" protected.
+
+## Prevention
+- Base decisions on server-side session/identity data, never on client-supplied roles or flags.
+- Check permission for the specific action *and* resource.
+- Use well-tested policy frameworks; keep rules simple and centralized.
+- Test the negative paths: every role × every action.
+
+## Quiz
+Q: The request body includes `"isAdmin": true` and the server uses it to authorize. Problem?
+- [x] Yes — the client controls it
+- [ ] No, it's in the body not the URL
+> Anything the client sends can be modified. Roles must come from the server-side session or token claims you verify.
+
+Q: What's the difference between CWE-862 and CWE-863?
+- [x] 862: no check at all; 863: a check exists but is wrong
+- [ ] They're identical
+> Both lead to the same outcome, but 863 is about flawed logic in an existing check.
+
+# CWE-20
+rank: 18
+score: 4.09
+kev: 2
+lastYear: 12
+name: Improper Input Validation
+short: Improper Input Validation
+category: Files & Data
+
+## Summary
+Input isn't checked for the properties the code relies on — type, range, length, format, or business rules (e.g. negative quantities).
+
+## Impact
+Varies widely: logic abuse (free products, negative transfers), crashes, and it's often the root cause enabling other weaknesses.
+
+## Prevention
+- Validate on the server, at trust boundaries, using allow-lists (what is *allowed*), not blocklists.
+- Check type, range, length and format; parse into strong types early.
+- Enforce business rules (quantity > 0, amount ≤ balance) server-side.
+- Use schema validation libraries (pydantic, Joi/zod, Bean Validation, DataAnnotations).
+
+## Quiz
+Q: A shop computes `total = price * quantity`. What input breaks it?
+- [x] A negative quantity, giving a negative total (credit)
+- [ ] A very small price
+> Business-logic constraints are part of validation: quantity must be a positive integer within limits.
+
+Q: Client-side validation in JavaScript is...
+- [ ] Sufficient on its own
+- [x] Good for UX, but must be repeated on the server
+> Attackers bypass the browser entirely. Server-side validation is the security control.
+
+# CWE-284
+rank: 19
+score: 4.07
+kev: 1
+lastYear: N/A
+name: Improper Access Control
+short: Improper Access Control
+category: Access Control
+
+## Summary
+The umbrella weakness for failing to restrict who can access a resource. Typical examples: debug/admin interfaces exposed, files or resources with overly broad permissions, or access decided by something an attacker can control (like the source IP header).
+
+## Impact
+Unauthorized read/write access to data or functionality.
+
+## Prevention
+- Inventory every entry point (including debug, health, management endpoints) and protect or disable them in production.
+- Never base access control on spoofable values like `X-Forwarded-For`, Referer, or hidden fields.
+- Apply least privilege to files, processes and service accounts.
+- Deny by default.
+
+## Quiz
+Q: An admin API is "restricted" to requests whose `X-Forwarded-For` header is 127.0.0.1. Safe?
+- [ ] Yes
+- [x] No — clients can set that header themselves
+> Headers are attacker-controlled unless set by a trusted proxy that strips client values. Use real authentication.
+
+Q: Which file permission is appropriate for a private key file?
+- [x] Readable only by the owning service account (e.g. 0600)
+- [ ] World-readable (0644)
+> Least privilege applies to the filesystem too.
+
+# CWE-200
+rank: 20
+score: 4.01
+kev: 1
+lastYear: 17
+name: Exposure of Sensitive Information to an Unauthorized Actor
+short: Sensitive Information Exposure
+category: Info & Resources
+
+## Summary
+The application reveals information that should be private: stack traces, internal paths, secrets, other users' data, or more fields than the client needs.
+
+## Impact
+Leaks help attackers plan further attacks or directly expose personal data, credentials and tokens.
+
+## Prevention
+- Return generic error messages to clients; log details server-side.
+- Use explicit response DTOs/serializers that whitelist fields — never serialize whole database entities.
+- Disable debug mode and verbose errors in production.
+- Don't log secrets or tokens.
+
+## Quiz
+Q: An API returns the full `User` object including `passwordHash`. Fix?
+- [x] Map to a response DTO containing only the fields the client needs
+- [ ] Hide the field in the frontend
+> If it's in the response, the attacker has it. Choose fields explicitly on the server.
+
+Q: Showing a stack trace on a 500 error page is...
+- [ ] Helpful and harmless
+- [x] An information leak — reveals framework versions, paths and code structure
+> Show a generic message plus a correlation ID; keep details in logs.
+
+# CWE-306
+rank: 21
+score: 3.47
+kev: 11
+lastYear: 25
+name: Missing Authentication for Critical Function
+short: Missing Authentication
+category: Access Control
+
+## Summary
+A critical function (admin action, configuration change, data export, device control) can be invoked without proving identity at all.
+
+## Impact
+Anyone who can reach the endpoint can perform the action — frequently exploited in appliances and management interfaces.
+
+## Prevention
+- Require authentication on every non-public endpoint; deny by default via global middleware/filters.
+- Don't rely on "nobody knows this URL" or network location alone.
+- Re-authenticate for highly sensitive actions.
+
+## Quiz
+Q: An undocumented `/internal/reset-config` endpoint has no login. "Nobody knows the URL." Safe?
+- [ ] Yes, obscurity is enough
+- [x] No — URLs leak via JS bundles, logs, scanners and brute force
+> Security through obscurity is not authentication.
+
+Q: Best way to avoid forgetting authentication on a new endpoint?
+- [x] Global authentication requirement with explicit opt-out for public routes
+- [ ] Code review only
+> Fail-closed defaults make the safe behavior automatic.
+
+# CWE-918
+rank: 22
+score: 3.36
+kev: 0
+lastYear: 19
+name: Server-Side Request Forgery (SSRF)
+short: Server-Side Request Forgery (SSRF)
+category: Web & Requests
+playground: ssrf
+
+## Summary
+The server fetches a URL supplied by the user. Attackers point it at internal services (`localhost`, internal IPs, cloud metadata at `169.254.169.254`) that they can't reach directly.
+
+## Impact
+Access to internal admin panels and databases, theft of cloud credentials from metadata services, port scanning of internal networks.
+
+## Prevention
+- Allow-list the destinations (hosts/schemes) the feature actually needs.
+- Resolve the hostname and reject private, loopback, link-local and metadata addresses — and connect to the IP you validated (avoid DNS rebinding).
+- Disable redirects or re-validate each hop.
+- Segment the network; require IMDSv2 on AWS.
+
+## Quiz
+Q: Why is checking that the hostname isn't "localhost" insufficient?
+- [x] Attackers use 127.0.0.2, decimal IPs, IPv6, DNS names that resolve internally, or redirects
+- [ ] It is sufficient
+> Validate the resolved IP address against blocked ranges, and prefer an allow-list.
+
+Q: What's the classic high-value SSRF target in cloud environments?
+- [x] The instance metadata service (169.254.169.254) which can return credentials
+- [ ] The public website
+> Stolen instance credentials can grant access to the whole cloud account.
+
+# CWE-77
+rank: 23
+score: 3.15
+kev: 2
+lastYear: 13
+name: Improper Neutralization of Special Elements used in a Command ('Command Injection')
+short: Command Injection
+category: Injection
+
+## Summary
+The general form of command injection: input changes the meaning of a command sent to *any* interpreter — not just the OS shell, but also things like a git/ffmpeg argument list, a mail server, an LDAP or Redis command. A common modern form is *argument injection*, where input starting with `-` becomes an option.
+
+## Impact
+Depends on the interpreter: file reads/writes, data manipulation, or code execution (e.g. `git` options like `--upload-pack`).
+
+## Prevention
+- Pass data as separate, typed arguments — never by building a command string.
+- Validate input against a strict allow-list format, and reject leading `-`.
+- Use `--` to mark the end of options before user-provided values.
+- Prefer native libraries over invoking external tools.
+
+## Quiz
+Q: `subprocess.run(["git", "clone", repo_url])` with `repo_url = "--upload-pack=touch /tmp/pwned"`. Vulnerable?
+- [x] Yes — argument injection: the value is parsed as an option
+- [ ] No — no shell is involved
+> Avoiding the shell stops shell metacharacters, but the target program still parses options. Validate and use `--`.
+
+Q: How does CWE-77 relate to CWE-78?
+- [x] CWE-78 (OS command injection) is a specific kind of CWE-77
+- [ ] They're unrelated
+> CWE-77 covers injection into any command interpreter.
+
+# CWE-639
+rank: 24
+score: 2.62
+kev: 0
+lastYear: 30
+name: Authorization Bypass Through User-Controlled Key
+short: IDOR (User-Controlled Key)
+category: Access Control
+
+## Summary
+Also known as IDOR (Insecure Direct Object Reference): the user supplies an ID (`/invoices/1043`) and the server returns that record without checking it belongs to them.
+
+## Impact
+Horizontal privilege escalation — reading or modifying other users' records simply by changing a number.
+
+## Prevention
+- Scope every query by the current user/tenant (`WHERE id = ? AND owner_id = ?`).
+- Check ownership/permission on every object access, including updates and deletes.
+- Random UUIDs make guessing harder but are *not* an access control.
+
+## Quiz
+Q: Switching invoice IDs from integers to UUIDs fixes IDOR?
+- [ ] Yes
+- [x] No — it only makes IDs harder to guess; IDs leak, so ownership must still be checked
+> Unpredictable IDs are defense in depth, not authorization.
+
+Q: Which query is safe?
+- [ ] `SELECT * FROM invoices WHERE id = ?`
+- [x] `SELECT * FROM invoices WHERE id = ? AND owner_id = ?`
+> Binding the current user's ID into the query enforces ownership at the data layer.
+
+# CWE-770
+rank: 25
+score: 2.54
+kev: 0
+lastYear: 26
+name: Allocation of Resources Without Limits or Throttling
+short: Unlimited Resource Allocation
+category: Info & Resources
+
+## Summary
+The application allocates memory, threads, file handles, connections or work based on user input with no upper bound or rate limit.
+
+## Impact
+Denial of service: memory exhaustion, thread starvation, huge bills on metered infrastructure, brute-force attacks enabled by missing throttling.
+
+## Prevention
+- Cap sizes: request body size, page size, upload size, number of items, string length.
+- Rate-limit expensive or sensitive operations (login, password reset, search).
+- Use bounded queues/pools and timeouts.
+- Stream large data instead of loading it all into memory.
+
+## Quiz
+Q: `GET /items?limit=100000000` makes the server build a huge list. Fix?
+- [x] Clamp `limit` to a maximum (e.g. 100) and paginate
+- [ ] Add more RAM
+> Every user-influenced size needs an upper bound.
+
+Q: Which of these is also CWE-770?
+- [x] A login endpoint with no rate limit, enabling unlimited password guessing
+- [ ] Using HTTPS
+> Missing throttling of a resource (attempts) is in scope too.
