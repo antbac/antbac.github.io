@@ -3,14 +3,11 @@
   Key/value lines directly under the heading are metadata.
   Sections: Summary, Impact, Prevention (bullets), Quiz.
   Quiz format:  "Q: question", then "- [ ] wrong" / "- [x] right", then "> explanation".
-  Source of ranking data: https://cwe.mitre.org/top25/archive/2025/2025_cwe_top25.html
+  "order" sets the position of each lesson in the course.
 -->
 
 # CWE-79
-rank: 1
-score: 60.38
-kev: 7
-lastYear: 1
+order: 1
 name: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')
 short: Cross-site Scripting (XSS)
 category: Injection
@@ -43,10 +40,7 @@ Q: Data was HTML-escaped and then inserted inside a `<script>` block as a JS str
 > Each context has its own special characters. Inside `<script>` the JavaScript parser is in charge: HTML entities aren't decoded, and an HTML escaper leaves backslashes and line breaks alone, though they can break out of a JS string. A CSP is a safety net, not a fix.
 
 # CWE-89
-rank: 2
-score: 28.72
-kev: 4
-lastYear: 3
+order: 2
 name: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')
 short: SQL Injection
 category: Injection
@@ -78,10 +72,7 @@ Q: A user picks a column to sort by (`?sort=price`). How do you make `ORDER BY` 
 > Placeholders only work for values, not identifiers. Stripping spaces doesn't help either, because many databases accept comments like `/**/` in place of a space. An allow-list guarantees that only known column names reach the query.
 
 # CWE-352
-rank: 3
-score: 13.64
-kev: 0
-lastYear: 4
+order: 3
 name: Cross-Site Request Forgery (CSRF)
 short: Cross-Site Request Forgery (CSRF)
 category: Web & Requests
@@ -119,10 +110,7 @@ Q: Forms start failing with 403 "invalid CSRF token" after a redesign. What's th
 > The 403 is the protection working: the new forms just aren't sending the token. Disabling it, or accepting requests without a token, reopens exactly the hole the check exists for. Only APIs that don't use cookies for auth (for example, a bearer token in a header) can safely skip CSRF tokens.
 
 # CWE-862
-rank: 4
-score: 13.28
-kev: 0
-lastYear: 9
+order: 4
 name: Missing Authorization
 short: Missing Authorization
 category: Access Control
@@ -151,10 +139,7 @@ Q: What's the safest default for a new route?
 > Deny-by-default means a forgotten annotation fails closed instead of exposing the endpoint.
 
 # CWE-787
-rank: 5
-score: 12.68
-kev: 12
-lastYear: 2
+order: 5
 name: Out-of-bounds Write
 short: Out-of-bounds Write
 category: Memory Safety
@@ -185,10 +170,7 @@ Q: Why is an out-of-bounds write in C so dangerous?
 > Nothing stops the write, so attackers can shape adjacent memory to hijack control flow.
 
 # CWE-22
-rank: 6
-score: 8.99
-kev: 10
-lastYear: 5
+order: 6
 name: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')
 short: Path Traversal
 category: Files & Data
@@ -219,10 +201,7 @@ Q: What's the robust check?
 > Canonicalization removes `..`, symlinks and redundant separators, so the containment check sees the real target.
 
 # CWE-416
-rank: 7
-score: 8.47
-kev: 14
-lastYear: 8
+order: 7
 name: Use After Free
 short: Use After Free
 category: Memory Safety
@@ -252,10 +231,7 @@ Q: In a garbage-collected language, what's the closest equivalent bug?
 > GC prevents raw use-after-free, but resources with explicit lifetimes (handles, buffers from pools, native memory) can still be used after release.
 
 # CWE-125
-rank: 8
-score: 7.88
-kev: 3
-lastYear: 6
+order: 8
 name: Out-of-bounds Read
 short: Out-of-bounds Read
 category: Memory Safety
@@ -285,10 +261,7 @@ Q: Which check prevents it?
 > The claimed length must be validated against the real buffer size.
 
 # CWE-78
-rank: 9
-score: 7.85
-kev: 20
-lastYear: 7
+order: 9
 name: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')
 short: OS Command Injection
 category: Injection
@@ -298,7 +271,7 @@ playground: cmd
 User input ends up in a command line that a shell runs, so `;`, `&&`, `|` or `$( )` start extra commands. A "ping a host" feature that runs `ping -c 1 <host>` will happily run `ping -c 1 8.8.8.8; cat /etc/passwd` if the "host" asks it to.
 
 ## Impact
-The attacker runs any command on the server, with the app's privileges. By KEV count, this is the most actively exploited weakness on the 2025 list. In 2024 attackers used a command injection in Palo Alto's GlobalProtect VPN (CVE-2024-3400) to get root on the very firewalls that were supposed to keep them out.
+The attacker runs any command on the server, with the app's privileges. It is also one of the weaknesses attackers exploit most often in the wild. In 2024 attackers used a command injection in Palo Alto's GlobalProtect VPN (CVE-2024-3400) to get root on the very firewalls that were supposed to keep them out.
 
 ## Prevention
 - Avoid the shell: use a library API instead of calling an external program when possible.
@@ -319,10 +292,7 @@ Q: Even with an argv array, what can still go wrong?
 > No shell is involved, but the program still parses its own arguments. For `ssh`, a "hostname" like `-oProxyCommand=...` is an option that runs a command. That's why validation and the `--` end-of-options marker still matter.
 
 # CWE-94
-rank: 10
-score: 7.57
-kev: 7
-lastYear: 11
+order: 10
 name: Improper Control of Generation of Code ('Code Injection')
 short: Code Injection
 category: Injection
@@ -353,10 +323,7 @@ Q: What's a safe way to turn the string `"[1, 2, 3]"` into a list in Python?
 > An empty `__builtins__` is a well-known "sandbox" that is just as well known to be bypassed. `json.loads` and `ast.literal_eval` only parse literals and can't call anything.
 
 # CWE-120
-rank: 11
-score: 6.96
-kev: 0
-lastYear: N/A
+order: 11
 name: Buffer Copy without Checking Size of Input ('Classic Buffer Overflow')
 short: Classic Buffer Overflow
 category: Memory Safety
@@ -386,10 +353,7 @@ Q: What does a classic buffer overflow have in common with CWE-787?
 > CWE-120 is a child of the broader out-of-bounds write weakness: the overflow happens during a copy.
 
 # CWE-434
-rank: 12
-score: 6.87
-kev: 4
-lastYear: 10
+order: 12
 name: Unrestricted Upload of File with Dangerous Type
 short: Unrestricted File Upload
 category: Files & Data
@@ -418,10 +382,7 @@ Q: Why store uploads outside the web root?
 > Even if a dangerous file slips through, it can't be requested and run.
 
 # CWE-476
-rank: 13
-score: 6.41
-kev: 0
-lastYear: 21
+order: 13
 name: NULL Pointer Dereference
 short: NULL Pointer Dereference
 category: Memory Safety
@@ -450,10 +411,7 @@ Q: Why is a NULL dereference a *security* issue in a web service?
 > Availability is part of security. Unhandled exceptions or segfaults from attacker input are DoS vectors.
 
 # CWE-121
-rank: 14
-score: 5.75
-kev: 4
-lastYear: N/A
+order: 14
 name: Stack-based Buffer Overflow
 short: Stack-based Buffer Overflow
 category: Memory Safety
@@ -482,10 +440,7 @@ Q: In managed languages, what's the stack-overflow risk instead?
 > Bounds checks prevent stack smashing, but attacker-controlled recursion depth (e.g. deeply nested JSON) can still exhaust the stack.
 
 # CWE-502
-rank: 15
-score: 5.23
-kev: 11
-lastYear: 16
+order: 15
 name: Deserialization of Untrusted Data
 short: Insecure Deserialization
 category: Files & Data
@@ -514,10 +469,7 @@ Q: Why can merely *loading* an object lead to code execution?
 > Gadget chains abuse code that runs automatically during deserialization.
 
 # CWE-122
-rank: 16
-score: 5.21
-kev: 6
-lastYear: N/A
+order: 16
 name: Heap-based Buffer Overflow
 short: Heap-based Buffer Overflow
 category: Memory Safety
@@ -546,10 +498,7 @@ Q: `char *p = malloc(strlen(s)); strcpy(p, s);` — what's wrong?
 > `strlen` doesn't count the terminator. Off-by-one heap overflows are exploitable.
 
 # CWE-863
-rank: 17
-score: 4.14
-kev: 4
-lastYear: 18
+order: 17
 name: Incorrect Authorization
 short: Incorrect Authorization
 category: Access Control
@@ -578,10 +527,7 @@ Q: What's the difference between CWE-862 and CWE-863?
 > Both lead to the same outcome, but 863 is about flawed logic in an existing check.
 
 # CWE-20
-rank: 18
-score: 4.09
-kev: 2
-lastYear: 12
+order: 18
 name: Improper Input Validation
 short: Improper Input Validation
 category: Files & Data
@@ -610,10 +556,7 @@ Q: Client-side validation in JavaScript is...
 > Attackers bypass the browser entirely. Server-side validation is the security control.
 
 # CWE-284
-rank: 19
-score: 4.07
-kev: 1
-lastYear: N/A
+order: 19
 name: Improper Access Control
 short: Improper Access Control
 category: Access Control
@@ -642,10 +585,7 @@ Q: Which file permission is appropriate for a private key file?
 > Least privilege applies to the filesystem too.
 
 # CWE-200
-rank: 20
-score: 4.01
-kev: 1
-lastYear: 17
+order: 20
 name: Exposure of Sensitive Information to an Unauthorized Actor
 short: Sensitive Information Exposure
 category: Info & Resources
@@ -674,10 +614,7 @@ Q: Showing a stack trace on a 500 error page is...
 > Show a generic message plus a correlation ID; keep details in logs.
 
 # CWE-306
-rank: 21
-score: 3.47
-kev: 11
-lastYear: 25
+order: 21
 name: Missing Authentication for Critical Function
 short: Missing Authentication
 category: Access Control
@@ -705,10 +642,7 @@ Q: Best way to avoid forgetting authentication on a new endpoint?
 > Fail-closed defaults make the safe behavior automatic.
 
 # CWE-918
-rank: 22
-score: 3.36
-kev: 0
-lastYear: 19
+order: 22
 name: Server-Side Request Forgery (SSRF)
 short: Server-Side Request Forgery (SSRF)
 category: Web & Requests
@@ -747,10 +681,7 @@ Q: The server resolves the hostname, checks the IP is public, then calls `fetch(
 > Checking and connecting are two separate DNS lookups, and the attacker controls the DNS answers, so they can change in between (with a very short TTL). Ports and schemes don't change which IP is contacted. The fix is to connect to the IP you validated, for example in the HTTP client's connect hook, or to route through an egress proxy that enforces the policy.
 
 # CWE-77
-rank: 23
-score: 3.15
-kev: 2
-lastYear: 13
+order: 23
 name: Improper Neutralization of Special Elements used in a Command ('Command Injection')
 short: Command Injection
 category: Injection
@@ -780,10 +711,7 @@ Q: How does CWE-77 relate to CWE-78?
 > CWE-77 covers injection into any command interpreter. CWE-78 is the special case where that interpreter is the OS shell.
 
 # CWE-639
-rank: 24
-score: 2.62
-kev: 0
-lastYear: 30
+order: 24
 name: Authorization Bypass Through User-Controlled Key
 short: IDOR (User-Controlled Key)
 category: Access Control
@@ -811,10 +739,7 @@ Q: Which query is safe?
 > Binding the current user's ID into the query enforces ownership at the data layer.
 
 # CWE-770
-rank: 25
-score: 2.54
-kev: 0
-lastYear: 26
+order: 25
 name: Allocation of Resources Without Limits or Throttling
 short: Unlimited Resource Allocation
 category: Info & Resources
@@ -843,18 +768,15 @@ Q: Which of these is also CWE-770?
 > Missing throttling of a resource (attempts) is in scope too.
 
 <!--
-  Extra lesson (outside the 2025 Top 25; was #22 in 2024). Sources:
+  Sources:
   https://cwe.mitre.org/data/definitions/798.html
-  https://cwe.mitre.org/top25/archive/2025/2025_onthecusp_list.html
   https://blog.gitguardian.com/the-state-of-secrets-sprawl-2025/
   https://techcrunch.com/2022/10/12/toyota-customer-email-addresses-exposed/
   https://www.cyberark.com/resources/threat-research/unpacking-the-uber-breach
   https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
 -->
 # CWE-798
-rank: 26
-extra: true
-lastYear: 22
+order: 26
 name: Use of Hard-coded Credentials
 short: Hard-coded Credentials
 category: Credentials & Secrets

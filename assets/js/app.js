@@ -22,9 +22,6 @@
     "Info & Resources": "What gets sent back to the client — or how much does the server do — that nobody bounded?",
   };
 
-  // Top 25 entries show their rank; extra lessons beyond the list are labelled "Extra".
-  const rankLabel = (c) => (c.extra ? "Extra" : "#" + c.rank);
-
   // ---------- storage (wrapped: storage can be unavailable) ----------
   const store = {
     get(key, fallback) {
@@ -98,7 +95,7 @@
   }
 
   function renderHome() {
-    document.title = "Secure Coding Academy — learn the CWE Top 25 in your language";
+    document.title = "Secure Coding Academy — learn application security in your language";
     const lang = prefLang();
     const t = totals();
     const pct = t.all ? Math.round((t.done / t.all) * 100) : 0;
@@ -107,11 +104,11 @@
     app.innerHTML = `
       <section class="hero">
         <div class="hero-text">
-          <p class="eyebrow">${esc(C.list.name.replace("Most Dangerous Software Weaknesses", "").trim())} · ${C.languages.length} languages</p>
+          <p class="eyebrow">Application security · ${C.cwes.length} lessons · ${C.languages.length} languages</p>
           <h1>Learn to <span class="hl-bad">spot</span> vulnerable code — and <span class="hl-good">fix</span> it — in the language you write.</h1>
-          <p class="lede">Every weakness on MITRE's CWE Top 25, shown as real code in ${C.languages.map((l) => esc(l.name)).join(", ")}. Find the bug, see the fix, try live payloads, and test yourself.</p>
+          <p class="lede">A wide range of application security concepts, from injection and access control to memory safety and secrets handling, shown as real code in ${C.languages.map((l) => esc(l.name)).join(", ")}. Find the bug, see the fix, try live payloads, and test yourself.</p>
           <div class="hero-actions">
-            ${next ? `<a class="btn btn-primary" href="#/cwe/${next.id}/${lang}">${t.done ? "Continue" : "Start"}: ${rankLabel(next)} ${esc(next.short)} →</a>` : `<a class="btn btn-primary" href="#/progress">All done in ${esc(LANG_BY_ID[lang].name)} — view progress</a>`}
+            ${next ? `<a class="btn btn-primary" href="#/cwe/${next.id}/${lang}">${t.done ? "Continue" : "Start"}: ${esc(next.short)} →</a>` : `<a class="btn btn-primary" href="#/progress">All done in ${esc(LANG_BY_ID[lang].name)} — view progress</a>`}
             <a class="btn" href="#/about">How it works</a>
           </div>
         </div>
@@ -152,7 +149,6 @@
       return `
         <a class="card" href="#/cwe/${c.id}/${lang}">
           <div class="card-top">
-            <span class="rank">${rankLabel(c)}</span>
             <span class="cwe-id">CWE-${c.id}</span>
             ${c.playground ? '<span class="tag tag-lab" title="Has an interactive payload lab">lab</span>' : ""}
           </div>
@@ -186,7 +182,7 @@
               ${C.cwes.map((c) => {
                 const q = quizState(c.id);
                 return `<tr>
-                  <th scope="row"><a href="#/cwe/${c.id}">${rankLabel(c)} ${esc(c.short)}</a></th>
+                  <th scope="row"><a href="#/cwe/${c.id}">${esc(c.short)}</a></th>
                   ${C.languages.map((l) => {
                     if (!l.examples[c.id]) return `<td class="m-na">—</td>`;
                     const s = spotState(c.id, l.id);
@@ -233,23 +229,17 @@
     const prior = spotState(id, langId);
     page = { id, langId, selected: new Set(), attempts: 0, done: !!prior && !fresh, view: "both", quiz: {} };
     store.set("lang", langId);
-    document.title = `${rankLabel(c)} ${c.short} in ${lang.name} — Secure Coding Academy`;
+    document.title = `${c.short} in ${lang.name} — Secure Coding Academy`;
 
     app.innerHTML = `
-      <nav class="crumbs" aria-label="Breadcrumb"><a href="#/">All weaknesses</a> <span>/</span> <span>${rankLabel(c)}</span></nav>
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="#/">All weaknesses</a> <span>/</span> <span>CWE-${c.id}</span></nav>
       <header class="cwe-head">
         <div class="cwe-meta">
-          <span class="rank rank-lg">${rankLabel(c)}</span>
           <a class="cwe-id" href="https://cwe.mitre.org/data/definitions/${c.id}.html" target="_blank" rel="noopener">CWE-${c.id} ↗</a>
           <span class="tag">${esc(c.category)}</span>
         </div>
         <h1>${esc(c.short)}</h1>
         <p class="fullname">${esc(c.name)}</p>
-        <dl class="facts">
-          ${c.score != null ? `<div><dt>Score</dt><dd>${c.score}</dd></div>` : ""}
-          ${c.kev != null ? `<div><dt title="CVEs in CISA's Known Exploited Vulnerabilities catalog">Exploited in the wild (KEV)</dt><dd>${c.kev}</dd></div>` : ""}
-          ${c.lastYear ? `<div><dt>Rank in 2024</dt><dd>${c.lastYear === "N/A" ? "new" : "#" + esc(c.lastYear)}</dd></div>` : ""}
-        </dl>
       </header>
 
       <section class="two-col">
@@ -304,8 +294,8 @@
       </section>
 
       <nav class="pager">
-        ${prev ? `<a class="btn" href="#/cwe/${prev.id}/${langId}">← ${rankLabel(prev)} ${esc(prev.short)}</a>` : "<span></span>"}
-        ${next ? `<a class="btn btn-primary" href="#/cwe/${next.id}/${langId}">${rankLabel(next)} ${esc(next.short)} →</a>` : `<a class="btn btn-primary" href="#/progress">See your progress →</a>`}
+        ${prev ? `<a class="btn" href="#/cwe/${prev.id}/${langId}">← ${esc(prev.short)}</a>` : "<span></span>"}
+        ${next ? `<a class="btn btn-primary" href="#/cwe/${next.id}/${langId}">${esc(next.short)} →</a>` : `<a class="btn btn-primary" href="#/progress">See your progress →</a>`}
       </nav>`;
 
     if (ex) {
@@ -472,15 +462,14 @@
           <li><strong>Check yourself.</strong> A short quiz per weakness, and a progress map across all languages.</li>
         </ol>
 
-        <h2>Why these weaknesses?</h2>
-        <p>The list is the <a href="${C.list.url}" target="_blank" rel="noopener">${esc(C.list.name)}</a>, published by MITRE and CISA. It ranks weaknesses by how often they caused real CVEs and how severe those were. The "KEV" number shows how many of those CVEs are in CISA's catalog of vulnerabilities known to be exploited in the wild.</p>
-        <p>Lessons marked <strong>Extra</strong> cover important weaknesses that sit just outside the current list (for example, ones that dropped off it or are on MITRE's "On the Cusp" list). They have no rank of their own and come after #25.</p>
+        <h2>What does it cover?</h2>
+        <p>The lessons cover a wide variety of application security concepts: injection (SQL, OS commands, cross-site scripting), access control and authentication, request forgery, unsafe file and data handling, memory safety, resource exhaustion, and secrets management. Each lesson is tied to its <a href="https://cwe.mitre.org/" target="_blank" rel="noopener">CWE</a> entry so you can read further.</p>
 
         <h2>Why these languages?</h2>
         <p>We started with five of the most widely used languages: <strong>${C.languages.map((l) => esc(l.name)).join(", ")}</strong> — covering web back ends, browsers, enterprise systems and native code. More languages are planned; the content format makes adding one a matter of writing a single Markdown file.</p>
 
         <h2>Memory-safe languages and memory bugs</h2>
-        <p>Seven entries (out-of-bounds read/write, buffer overflows, use-after-free, NULL dereference) are classic C/C++ problems. Rather than skip them for Python, JavaScript, Java and C#, each example shows <em>where the weakness still bites</em> in that language — unsafe/native code, pooled buffers, WebAssembly memory, or the denial-of-service form it takes. Those examples are labelled <em>"How this applies to…"</em>.</p>
+        <p>Seven lessons (out-of-bounds read/write, buffer overflows, use-after-free, NULL dereference) are classic C/C++ problems. Rather than skip them for Python, JavaScript, Java and C#, each example shows <em>where the weakness still bites</em> in that language — unsafe/native code, pooled buffers, WebAssembly memory, or the denial-of-service form it takes. Those examples are labelled <em>"How this applies to…"</em>.</p>
 
         <h2>Contributing</h2>
         <p>All content lives in Markdown under <code>content/</code>. Mark vulnerable lines with <code>&gt;&gt;&gt; </code> and fixed lines with <code>+++ </code>, run <code>node scripts/build.mjs</code>, and open a pull request. See <code>CONTRIBUTING.md</code> in the repository.</p>

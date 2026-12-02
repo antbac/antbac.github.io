@@ -22,7 +22,7 @@ HTML comments (`<!-- ... -->`) are stripped before parsing, so you can leave not
 - Weakness text and quiz: the `# CWE-<id>` section in `content/cwes.md`.
 - Code example for one language: the `# CWE-<id>` section in `content/examples/<lang>.md`.
 
-Sections appear in the same order in every file (by rank), so searching for `# CWE-89` finds the right place.
+Sections appear in the same order in every file (by lesson order), so searching for `# CWE-89` finds the right place.
 
 ## Add a new language
 
@@ -93,19 +93,17 @@ Allowed headings in an example section: `## Vulnerable`, `## Secure`, `## Why`, 
 
 ## Add a new weakness
 
-Add a `# CWE-<id>` section to `content/cwes.md`, placed by rank, then add an example for it in every language file.
+Add a `# CWE-<id>` section to `content/cwes.md`, placed by its `order`, then add an example for it in every language file.
 
 Metadata lines directly under the heading:
 
 | Field | Required | Meaning |
 |---|---|---|
-| `rank` | yes | Integer position; unique. Extra lessons use a rank above 25 so they sort after the list |
+| `order` | yes | Integer position of the lesson in the course; unique |
 | `name` | yes | Official CWE name |
 | `short` | yes | Short title used on cards and tabs |
 | `category` | yes | Groups cards in the filter. Reuse an existing one; a new category also needs a hint in `HINTS` in `assets/js/app.js` (the build warns otherwise) |
-| `score`, `kev`, `lastYear` | no | Top 25 score, KEV count (integer), previous year's rank (`N/A` = new to the list) |
 | `playground` | no | Payload lab id: `sqli`, `xss`, `path`, `cmd` or `ssrf` (see `window.SCAPlaygrounds` in `assets/js/playgrounds.js`) |
-| `extra` | no | `true` for a lesson outside the Top 25 (shown as "Extra") |
 
 Then the sections `## Summary`, `## Impact`, `## Prevention` (a `- ` bullet list) and `## Quiz`, all required.
 

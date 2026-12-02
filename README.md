@@ -1,9 +1,9 @@
 # Secure Coding Academy
 
-Interactive lessons that teach developers to **spot and fix** the [2025 CWE Top 25 Most Dangerous Software Weaknesses](https://cwe.mitre.org/top25/archive/2025/2025_cwe_top25.html) in the language they actually write.
+Interactive lessons that teach developers a wide variety of application security concepts by having them **spot and fix** real vulnerable code in the language they actually write.
 
 **Languages:** Python · JavaScript · Java · C# · C/C++  
-**Weaknesses:** all 25 entries of the 2025 CWE Top 25, plus extra lessons just outside it (Hard-coded Credentials) → 130 interactive exercises
+**Topics:** injection, cross-site scripting, access control and authentication, request forgery, unsafe file and data handling, memory safety, resource exhaustion and secrets management: 26 lessons, 130 interactive exercises
 
 ## Features
 
@@ -23,7 +23,7 @@ node scripts/build.mjs           # validate content/ and regenerate assets/data/
 node scripts/build.mjs --check   # validate only; fails if content.js is stale or hand-edited
 ```
 
-Any current Node.js works (CI uses Node 22); there is nothing to install. The build fails with a file name and a reason when content is malformed (missing fields or sections, typos in field names or headings, unknown `playground`/`applicability` values, duplicate CWEs or ranks, unmarked vulnerable lines, unclosed code fences) and warns about gaps such as missing examples. Rebuilding unchanged content leaves `content.js` byte-for-byte identical; its `generated` date only moves when the content does.
+Any current Node.js works (CI uses Node 22); there is nothing to install. The build fails with a file name and a reason when content is malformed (missing fields or sections, typos in field names or headings, unknown `playground`/`applicability` values, duplicate CWEs or lesson order, unmarked vulnerable lines, unclosed code fences) and warns about gaps such as missing examples. Rebuilding unchanged content leaves `content.js` byte-for-byte identical; its `generated` date only moves when the content does.
 
 **Generated vs. hand-written:** `assets/data/content.js` is the only generated file. It is committed (so the site also works when served straight from the branch), but never edit it by hand: change `content/` and rebuild.
 
