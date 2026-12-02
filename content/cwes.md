@@ -87,29 +87,36 @@ short: Cross-Site Request Forgery (CSRF)
 category: Web & Requests
 
 ## Summary
-The server accepts a state-changing request just because the browser attached the user's cookies. A malicious site can make the victim's browser send that request without the user intending it.
+The server trusts a state-changing request just because it arrived with the user's session cookie. The trouble is that browsers attach cookies to *every* request to your site, including requests started by someone else's page. So the attacker never needs your password: they only need you to visit their page while you're logged in. Example: `cat-pictures.example` contains a hidden `<form action="https://bank.example/transfer" method="post">` with `to=attacker&amount=5000`, plus one line of JavaScript that submits it on page load. Your browser dutifully sends the POST with your bank cookie, and the bank sees a perfectly normal transfer from you. Think of it as someone forging your signature by holding your hand while you sign.
 
 ## Impact
-Actions performed as the victim: changing email or password, transferring money, changing settings or permissions.
+Anything the victim can do with one request, the attacker can make them do: change the account email (then use "forgot password" to take over the account), transfer money, add an admin, or change settings. The attacker can't read the response, but they rarely need to. In 2008, Princeton researchers Bill Zeller and Edward Felten found CSRF bugs on four major sites, including ING Direct, where a forged request could open a new account in the victim's name and move the victim's money into it. ING fixed it after the private report.
 
 ## Prevention
-- Require an unpredictable anti-CSRF token (synchronizer or double-submit) on every state-changing request.
-- Set session cookies with `SameSite=Lax` or `Strict`.
-- Never change state with `GET` requests.
-- Use your framework's built-in CSRF protection rather than rolling your own.
+- Require an unpredictable anti-CSRF token (synchronizer or double-submit) on every state-changing request: another site can make the browser *send* a request but can't *read* your page to learn the token.
+- Set session cookies with `SameSite=Lax` or `Strict` so browsers leave them off cross-site POSTs — a strong second layer, not a replacement for tokens.
+- Never change state with `GET` requests: an `<img src>` or a link can trigger them, and `SameSite=Lax` still sends cookies on top-level GET navigations.
+- Use your framework's built-in CSRF protection rather than rolling your own, and don't disable it to silence a 403.
 
 ## Quiz
-Q: Why doesn't "the user is logged in" prove the request is legitimate?
-- [x] Browsers attach cookies automatically, even to requests triggered by other sites
-- [ ] Because sessions can expire
-- [ ] Because HTTPS can be intercepted
-> Ambient credentials (cookies, basic auth) are sent no matter which site initiated the request. CSRF tokens prove the request came from your own page.
+Q: Why doesn't "the request carries a valid session cookie" prove the user meant to send it?
+- [ ] Session cookies can expire in the middle of the request
+- [ ] HTTPS can be intercepted, so the cookie may be stolen
+- [x] Browsers attach cookies automatically, even when another site triggers the request
+- [ ] The cookie might belong to a different browser tab
+> Cookies are "ambient" credentials: the browser adds them to any request to your domain, whoever started it. Expiry and tabs are irrelevant, since the cookie is valid and shared across tabs. CSRF also doesn't need to steal the cookie; it borrows it. A CSRF token proves the request came from your own page.
 
-Q: Which request should NEVER change server state?
-- [x] GET
-- [ ] POST
-- [ ] DELETE
-> GET requests can be triggered by an `<img>` tag or a link, and they're often exempt from CSRF checks.
+Q: A developer adds a CSRF check to every POST handler but leaves `GET /account/delete?confirm=yes` as it is. What's the problem?
+- [x] Any page can trigger it with `<img src="https://app.example/account/delete?confirm=yes">`
+- [ ] Nothing: GET requests can't carry cookies
+- [ ] Nothing: `SameSite=Lax` blocks all cross-site requests
+> GET requests carry cookies, and an image tag fires one with no clicks needed. `SameSite=Lax` still sends cookies on top-level GET navigations, so a plain link works too. Rule: GET reads, other methods write, and the writes need a CSRF token.
+
+Q: Forms start failing with 403 "invalid CSRF token" after a redesign. What's the right fix?
+- [ ] Disable CSRF protection for those routes
+- [ ] Accept the request if the token is missing but the cookie is valid
+- [x] Make the new forms (or JavaScript calls) include the token the framework provides
+> The 403 is the protection working: the new forms just aren't sending the token. Disabling it, or accepting requests without a token, reopens exactly the hole the check exists for. Only APIs that don't use cookies for auth (for example, a bearer token in a header) can safely skip CSRF tokens.
 
 # CWE-862
 rank: 4
@@ -708,27 +715,36 @@ category: Web & Requests
 playground: ssrf
 
 ## Summary
-The server fetches a URL supplied by the user. Attackers point it at internal services (`localhost`, internal IPs, cloud metadata at `169.254.169.254`) that they can't reach directly.
+The server fetches a URL the user supplied, for example for a link preview, a webhook or "import from URL". That makes the server a proxy that runs *inside* your network. The attacker can't reach `http://localhost:8080/admin` or `http://10.0.0.5:6379/` from the internet, but your server can, and it will happily fetch them if asked nicely. Example: the attacker submits `http://169.254.169.254/latest/meta-data/iam/security-credentials/` as their "profile picture URL", and the server fetches the cloud provider's metadata service and hands back temporary cloud credentials.
 
 ## Impact
-Access to internal admin panels and databases, theft of cloud credentials from metadata services, port scanning of internal networks.
+Reading internal admin panels and databases, stealing cloud credentials from the metadata service, and scanning the internal network from the inside. Public analyses of the 2019 Capital One breach describe this pattern: a misconfigured web application firewall on AWS was tricked into requesting the metadata service, and the credentials it returned were used to download data on more than 100 million people. AWS later introduced IMDSv2, which requires a session token that a simple forwarded GET request can't obtain.
 
 ## Prevention
-- Allow-list the destinations (hosts/schemes) the feature actually needs.
-- Resolve the hostname and reject private, loopback, link-local and metadata addresses — and connect to the IP you validated (avoid DNS rebinding).
-- Disable redirects or re-validate each hop.
-- Segment the network; require IMDSv2 on AWS.
+- Allow-list the hosts and schemes the feature actually needs; for "fetch any URL" features, allow only `http` and `https`.
+- Resolve the hostname and reject private, loopback, link-local and metadata addresses, then connect to the exact IP you checked — otherwise DNS rebinding lets a name resolve to a public IP for the check and to `127.0.0.1` for the fetch.
+- Disable redirects or re-validate every hop: a public URL can answer with a redirect to `http://169.254.169.254/`.
+- Segment the network so the fetching service can't reach anything sensitive, and require IMDSv2 on AWS.
 
 ## Quiz
-Q: Why is checking that the hostname isn't "localhost" insufficient?
-- [x] Attackers use 127.0.0.2, decimal IPs, IPv6, DNS names that resolve internally, or redirects
-- [ ] It is sufficient
-> Validate the resolved IP address against blocked ranges, and prefer an allow-list.
+Q: A URL-preview feature rejects any URL whose host is `localhost` or `127.0.0.1`. Why isn't that enough?
+- [ ] It is enough: other addresses aren't reachable from the server
+- [ ] It is enough, as long as the check is case-insensitive
+- [ ] Attackers can only get around it if the server runs in the cloud
+- [x] The same target can be reached as `127.0.0.2`, `[::1]`, `2130706433`, an attacker's DNS name, or via a redirect
+> A blocklist of strings loses to the many spellings of the same address: all of `127.0.0.0/8`, IPv6 loopback, decimal IPs, DNS names that resolve to internal IPs, and redirects. Internal networks exist outside the cloud too. Check the *resolved* IP against blocked ranges, or better, use an allow-list.
 
 Q: What's the classic high-value SSRF target in cloud environments?
-- [x] The instance metadata service (169.254.169.254) which can return credentials
-- [ ] The public website
-> Stolen instance credentials can grant access to the whole cloud account.
+- [ ] The application's own public homepage
+- [x] The instance metadata service at `169.254.169.254`, which can return credentials
+- [ ] The cloud provider's public status page
+> Fetching your own public pages gains the attacker nothing they couldn't get directly. The metadata service is only reachable from inside the instance and can hand out the instance's credentials, which may give access to storage buckets or the whole cloud account.
+
+Q: The server resolves the hostname, checks the IP is public, then calls `fetch(url)`. How can an attacker still reach an internal service?
+- [x] DNS rebinding: their domain returns a public IP for the check and `127.0.0.1` when `fetch` resolves it again
+- [ ] By adding a port number to the URL
+- [ ] By using `https` instead of `http`
+> Checking and connecting are two separate DNS lookups, and the attacker controls the DNS answers, so they can change in between (with a very short TTL). Ports and schemes don't change which IP is contacted. The fix is to connect to the IP you validated, for example in the HTTP client's connect hook, or to route through an egress proxy that enforces the policy.
 
 # CWE-77
 rank: 23
