@@ -180,7 +180,7 @@ function setField(offset, bytes) {
 `header.buffer` is not the 16-byte Buffer — it's the whole shared 8 KB pool, and offsets into it ignore `header.byteOffset`. Writes land in *other* Buffers that happen to live in the same pool (other requests' data), with no error.
 
 ## Fix
-Index the Buffer itself (it's bounds-checked) and validate offset + length. If you need the underlying `ArrayBuffer`, always add `buf.byteOffset` and limit to `buf.length`.
+Write through the Buffer itself and validate offset + length: `buf.set()` throws `RangeError` past the end (a plain out-of-range index write like `buf[99] = x` is silently ignored — no corruption, but no error either). If you need the underlying `ArrayBuffer`, always add `buf.byteOffset` and limit to `buf.length`.
 
 # CWE-22
 applicability: native
@@ -291,7 +291,7 @@ socket.on("data", (packet) => {
 `allocUnsafe` skips zero-filling for speed, so the Buffer contains whatever was in memory before — other connections' data, tokens, keys. Trusting the attacker's length field leaks it, Heartbleed-style.
 
 ## Fix
-Validate the claimed length against the bytes actually received, and use `Buffer.alloc` (zero-filled) whenever a buffer might leave the process.
+Validate the claimed length against the bytes actually received, and use `Buffer.alloc` (zero-filled) whenever a buffer might leave the process. (Strictly, leaking an uninitialized Buffer is CWE-908 rather than a true out-of-bounds read, which plain JavaScript can't perform. Also note that a TCP `data` event is a chunk of a byte stream, not one message — real code must buffer until a whole frame has arrived.)
 
 # CWE-78
 applicability: native

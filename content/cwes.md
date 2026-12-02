@@ -167,7 +167,7 @@ Corrupted data, crashes, and — very often — arbitrary code execution, becaus
 
 ## Prevention
 - Validate every index and length against the real buffer size before writing.
-- Prefer bounds-checked containers (`std::vector::at`, `std::span`, `std::string`) and memory-safe languages.
+- Prefer containers and views that carry their size (`std::vector`, `std::array`, `std::string`, `std::span`) and use checked access such as `.at()` — plain `operator[]` is not bounds-checked, even on these types. Prefer memory-safe languages where you can.
 - Compile with hardening: stack protector, `_FORTIFY_SOURCE`, ASan in testing, and fuzz your parsers.
 - In managed languages, avoid `unsafe`/native code paths unless necessary — that's where this bug comes back.
 
@@ -235,7 +235,7 @@ Crashes and frequently arbitrary code execution — attackers groom the heap so 
 
 ## Prevention
 - Use RAII and smart pointers (`std::unique_ptr`, `std::shared_ptr`) instead of manual `delete`/`free`.
-- Set pointers to `NULL` after freeing and keep a single clear owner for each allocation.
+- Keep a single clear owner for each allocation. Setting a pointer to `NULL` after freeing helps, but only for that one variable — any other copies of the pointer still dangle.
 - Beware of iterators/references into containers that may reallocate.
 - Test with AddressSanitizer and fuzzing; in managed code, watch out for disposed objects and native handles.
 
@@ -269,7 +269,7 @@ Leaking secrets from adjacent memory (Heartbleed is the classic example), bypass
 ## Prevention
 - Never trust lengths from the network or files — check them against the actual data size.
 - Use bounds-checked accessors and slices/spans that carry their length.
-- Avoid APIs that return uninitialized memory (e.g. `Buffer.allocUnsafe`) for data you send out.
+- Avoid sending out buffers from APIs that return uninitialized memory (e.g. `Buffer.allocUnsafe`) — strictly a related bug (CWE-908, use of uninitialized resource), but it leaks old memory the same way.
 - Fuzz parsers and run tests under AddressSanitizer.
 
 ## Quiz

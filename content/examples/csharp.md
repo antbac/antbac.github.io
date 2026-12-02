@@ -176,7 +176,7 @@ public void SetField(int offset, ReadOnlySpan<byte> value)
 Inside `unsafe` code the CLR doesn't check pointer arithmetic. A large `offset` writes beyond the array into the managed heap, corrupting other objects.
 
 ## Fix
-Use `Span<T>`, which is as fast as pointers but bounds-checked, and validate offset + length explicitly. Keep `unsafe` out of code that handles untrusted input.
+Use `Span<T>`, which is bounds-checked and still fast, and validate offset + length explicitly. Keep `unsafe` out of code that handles untrusted input.
 
 # CWE-22
 applicability: native

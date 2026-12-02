@@ -195,7 +195,7 @@ void setField(int offset, byte[] value) {
 ```
 
 ## Why
-`Unsafe.putByte` writes to a raw address with no checks. An attacker-chosen offset writes anywhere in the process — the JVM's own safety guarantees are bypassed.
+`Unsafe.putByte` writes to a raw address with no checks. An attacker-chosen offset writes up to ~2 GB before or after the 16-byte block, into whatever native memory lives there — the JVM's own safety guarantees are bypassed.
 
 ## Fix
 Validate offset and length, and use `MemorySegment` (or plain arrays/`ByteBuffer`), which throw `IndexOutOfBoundsException` instead of corrupting memory.
@@ -302,7 +302,7 @@ void echo(DataInputStream in, OutputStream out) throws IOException {
 ```
 
 ## Why
-The JVM won't read outside the array, but *inside* the reused array sit bytes from previous connections. Echoing back `claimed` bytes when fewer arrived leaks them — Heartbleed without memory corruption.
+The JVM won't read outside the array, but *inside* the reused array sit bytes from previous connections. Echoing back `claimed` bytes when fewer arrived leaks them — the same effect as Heartbleed, without ever reading outside the array.
 
 ## Fix
 Validate the declared length against what was actually received and don't share scratch buffers across trust boundaries.
