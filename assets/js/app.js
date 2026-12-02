@@ -18,8 +18,12 @@
     "Memory Safety": "Look for a write, read, copy or free whose size, index or lifetime isn't proven safe.",
     "Web & Requests": "Think about what an attacker's website or URL could make this server or browser do on their behalf.",
     "Files & Data": "Find where untrusted data decides a file, a type, or what gets constructed.",
+    "Credentials & Secrets": "Look for a password, key or token that lives in the code itself. Who else can read this file, this repo, or this binary?",
     "Info & Resources": "What gets sent back to the client — or how much does the server do — that nobody bounded?",
   };
+
+  // Top 25 entries show their rank; extra lessons beyond the list are labelled "Extra".
+  const rankLabel = (c) => (c.extra ? "Extra" : "#" + c.rank);
 
   // ---------- storage (wrapped: storage can be unavailable) ----------
   const store = {
@@ -107,7 +111,7 @@
           <h1>Learn to <span class="hl-bad">spot</span> vulnerable code — and <span class="hl-good">fix</span> it — in the language you write.</h1>
           <p class="lede">Every weakness on MITRE's CWE Top 25, shown as real code in ${C.languages.map((l) => esc(l.name)).join(", ")}. Find the bug, see the fix, try live payloads, and test yourself.</p>
           <div class="hero-actions">
-            ${next ? `<a class="btn btn-primary" href="#/cwe/${next.id}/${lang}">${t.done ? "Continue" : "Start"}: #${next.rank} ${esc(next.short)} →</a>` : `<a class="btn btn-primary" href="#/progress">All done in ${esc(LANG_BY_ID[lang].name)} — view progress</a>`}
+            ${next ? `<a class="btn btn-primary" href="#/cwe/${next.id}/${lang}">${t.done ? "Continue" : "Start"}: ${rankLabel(next)} ${esc(next.short)} →</a>` : `<a class="btn btn-primary" href="#/progress">All done in ${esc(LANG_BY_ID[lang].name)} — view progress</a>`}
             <a class="btn" href="#/about">How it works</a>
           </div>
         </div>
@@ -148,7 +152,7 @@
       return `
         <a class="card" href="#/cwe/${c.id}/${lang}">
           <div class="card-top">
-            <span class="rank">#${c.rank}</span>
+            <span class="rank">${rankLabel(c)}</span>
             <span class="cwe-id">CWE-${c.id}</span>
             ${c.playground ? '<span class="tag tag-lab" title="Has an interactive payload lab">lab</span>' : ""}
           </div>
@@ -182,7 +186,7 @@
               ${C.cwes.map((c) => {
                 const q = quizState(c.id);
                 return `<tr>
-                  <th scope="row"><a href="#/cwe/${c.id}">#${c.rank} ${esc(c.short)}</a></th>
+                  <th scope="row"><a href="#/cwe/${c.id}">${rankLabel(c)} ${esc(c.short)}</a></th>
                   ${C.languages.map((l) => {
                     if (!l.examples[c.id]) return `<td class="m-na">—</td>`;
                     const s = spotState(c.id, l.id);
@@ -229,13 +233,13 @@
     const prior = spotState(id, langId);
     page = { id, langId, selected: new Set(), attempts: 0, done: !!prior && !fresh, view: "both", quiz: {} };
     store.set("lang", langId);
-    document.title = `#${c.rank} ${c.short} in ${lang.name} — Secure Coding Academy`;
+    document.title = `${rankLabel(c)} ${c.short} in ${lang.name} — Secure Coding Academy`;
 
     app.innerHTML = `
-      <nav class="crumbs" aria-label="Breadcrumb"><a href="#/">All weaknesses</a> <span>/</span> <span>#${c.rank}</span></nav>
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="#/">All weaknesses</a> <span>/</span> <span>${rankLabel(c)}</span></nav>
       <header class="cwe-head">
         <div class="cwe-meta">
-          <span class="rank rank-lg">#${c.rank}</span>
+          <span class="rank rank-lg">${rankLabel(c)}</span>
           <a class="cwe-id" href="https://cwe.mitre.org/data/definitions/${c.id}.html" target="_blank" rel="noopener">CWE-${c.id} ↗</a>
           <span class="tag">${esc(c.category)}</span>
         </div>
@@ -300,8 +304,8 @@
       </section>
 
       <nav class="pager">
-        ${prev ? `<a class="btn" href="#/cwe/${prev.id}/${langId}">← #${prev.rank} ${esc(prev.short)}</a>` : "<span></span>"}
-        ${next ? `<a class="btn btn-primary" href="#/cwe/${next.id}/${langId}">#${next.rank} ${esc(next.short)} →</a>` : `<a class="btn btn-primary" href="#/progress">See your progress →</a>`}
+        ${prev ? `<a class="btn" href="#/cwe/${prev.id}/${langId}">← ${rankLabel(prev)} ${esc(prev.short)}</a>` : "<span></span>"}
+        ${next ? `<a class="btn btn-primary" href="#/cwe/${next.id}/${langId}">${rankLabel(next)} ${esc(next.short)} →</a>` : `<a class="btn btn-primary" href="#/progress">See your progress →</a>`}
       </nav>`;
 
     if (ex) {
@@ -470,6 +474,7 @@
 
         <h2>Why these weaknesses?</h2>
         <p>The list is the <a href="${C.list.url}" target="_blank" rel="noopener">${esc(C.list.name)}</a>, published by MITRE and CISA. It ranks weaknesses by how often they caused real CVEs and how severe those were. The "KEV" number shows how many of those CVEs are in CISA's catalog of vulnerabilities known to be exploited in the wild.</p>
+        <p>Lessons marked <strong>Extra</strong> cover important weaknesses that sit just outside the current list (for example, ones that dropped off it or are on MITRE's "On the Cusp" list). They have no rank of their own and come after #25.</p>
 
         <h2>Why these languages?</h2>
         <p>We started with five of the most widely used languages: <strong>${C.languages.map((l) => esc(l.name)).join(", ")}</strong> — covering web back ends, browsers, enterprise systems and native code. More languages are planned; the content format makes adding one a matter of writing a single Markdown file.</p>

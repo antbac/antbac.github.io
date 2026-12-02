@@ -3,7 +3,7 @@
 Interactive lessons that teach developers to **spot and fix** the [2025 CWE Top 25 Most Dangerous Software Weaknesses](https://cwe.mitre.org/top25/archive/2025/2025_cwe_top25.html) in the language they actually write.
 
 **Languages:** Python · JavaScript · Java · C# · C/C++  
-**Weaknesses:** all 25 entries of the 2025 CWE Top 25 → 125 interactive exercises
+**Weaknesses:** all 25 entries of the 2025 CWE Top 25, plus extra lessons just outside it (Hard-coded Credentials) → 130 interactive exercises
 
 ## Features
 

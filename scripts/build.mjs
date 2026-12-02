@@ -129,6 +129,7 @@ const cwes = parseSections(read(cweFile), cweFile).map((s) => {
   return {
     id: s.id,
     rank: Number(s.meta.rank),
+    extra: s.meta.extra === "true",
     score: s.meta.score ? Number(s.meta.score) : null,
     kev: s.meta.kev ? Number(s.meta.kev) : null,
     lastYear: s.meta.lastYear || null,

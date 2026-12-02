@@ -57,7 +57,7 @@ Rules:
 
 ## Add a new weakness
 
-Add a `# CWE-<id>` section to `content/cwes.md` (metadata lines `rank`, `name`, `short`, `category`, optional `score`, `kev`, `lastYear`, `playground`; then `## Summary`, `## Impact`, `## Prevention` bullets and `## Quiz`). Then add examples for it in each language file.
+Add a `# CWE-<id>` section to `content/cwes.md` (metadata lines `rank`, `name`, `short`, `category`, optional `score`, `kev`, `lastYear`, `playground`, and `extra: true` for a lesson outside the Top 25 — give it a rank above 25 so it sorts after the list; then `## Summary`, `## Impact`, `## Prevention` bullets and `## Quiz`). Then add examples for it in each language file.
 
 Quiz format:
 
