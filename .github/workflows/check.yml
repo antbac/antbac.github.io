@@ -1,0 +1,22 @@
+name: Check content
+
+# Validates the lesson Markdown and makes sure the committed assets/data/content.js
+# matches it, so pull requests can't break the build or ship a stale/hand-edited file.
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate content and check content.js is up to date
+        run: node scripts/build.mjs --check
