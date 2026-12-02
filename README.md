@@ -14,17 +14,28 @@ Interactive lessons that teach developers to **spot and fix** the [2025 CWE Top 
 - **Honest coverage of memory bugs in memory-safe languages** — shows where they still bite (unsafe/native code, pooled buffers, WebAssembly memory, DoS forms).
 - Dark/light theme, mobile-friendly, keyboard accessible, zero dependencies, no build step needed to view.
 
-## Publish on GitHub Pages
+## How the site is built and deployed
 
-1. Push this folder to a GitHub repository.
-2. In the repo: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-3. The workflow in `.github/workflows/pages.yml` rebuilds the content and deploys on every push to `main`.
+The site is static: `index.html` loads plain scripts from `assets/`, routing is hash-based (`#/cwe/89/python`), and there are no runtime dependencies. The only build step turns the lesson Markdown in `content/` into one data file:
 
-(Alternatively choose *Deploy from a branch* — the generated `assets/data/content.js` is committed, so the site works as-is.)
+```bash
+node scripts/build.mjs           # validate content/ and regenerate assets/data/content.js
+node scripts/build.mjs --check   # validate only; fails if content.js is stale or hand-edited
+```
+
+Any current Node.js works (CI uses Node 22); there is nothing to install. The build fails with a file name and a reason when content is malformed (missing fields or sections, typos in field names or headings, unknown `playground`/`applicability` values, duplicate CWEs or ranks, unmarked vulnerable lines, unclosed code fences) and warns about gaps such as missing examples. Rebuilding unchanged content leaves `content.js` byte-for-byte identical; its `generated` date only moves when the content does.
+
+**Generated vs. hand-written:** `assets/data/content.js` is the only generated file. It is committed (so the site also works when served straight from the branch), but never edit it by hand: change `content/` and rebuild.
+
+**Deployment** (GitHub Pages, source: *GitHub Actions*):
+
+- `.github/workflows/pages.yml` runs the build and deploys the repository root on every push to `master` (or `main`).
+- `.github/workflows/check.yml` runs `node scripts/build.mjs --check` on every push and pull request.
+- `.nojekyll` stops GitHub Pages from running Jekyll over the files.
 
 ## Run locally
 
-Just open `index.html` in a browser. Or serve it:
+Open `index.html` in a browser, or serve the folder and open <http://localhost:8000>:
 
 ```bash
 python3 -m http.server 8000
@@ -33,20 +44,22 @@ python3 -m http.server 8000
 ## Project layout
 
 ```
-index.html                  page shell
-assets/css/styles.css       styles
-assets/js/app.js            routing, exercises, quizzes, progress
-assets/js/highlight.js      tiny syntax highlighter
-assets/js/playgrounds.js    payload labs (simulations)
-assets/data/content.js      GENERATED from /content — don't edit by hand
-content/cwes.md             weakness descriptions, prevention, quizzes
-content/examples/<lang>.md  one file per language, one section per CWE
-scripts/build.mjs           content → assets/data/content.js (validates too)
+index.html                       page shell (loads the scripts below in order)
+assets/css/styles.css            styles
+assets/js/app.js                 routing, exercises, quizzes, progress, category hints (HINTS)
+assets/js/highlight.js           tiny syntax highlighter (keyword list per language id)
+assets/js/playgrounds.js         payload labs (simulations), registered in window.SCAPlaygrounds
+assets/data/content.js           GENERATED from content/ — don't edit by hand
+content/cwes.md                  one section per weakness: metadata, summary, impact, prevention, quiz
+content/examples/<lang>.md       one file per language: front matter + one section per CWE
+scripts/build.mjs                content/ → assets/data/content.js, with validation
+.github/workflows/pages.yml      build + deploy to GitHub Pages
+.github/workflows/check.yml      content validation for pushes and pull requests
 ```
 
 ## Adding content
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). In short: write Markdown, run `node scripts/build.mjs`, commit.
+See [CONTRIBUTING.md](CONTRIBUTING.md). In short: edit the Markdown in `content/`, run `node scripts/build.mjs`, preview locally, and commit both the Markdown and the regenerated `assets/data/content.js`.
 
 ## Disclaimer
 
