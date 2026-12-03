@@ -466,7 +466,7 @@
         <p>The lessons cover a wide variety of application security concepts: injection (SQL, OS commands, cross-site scripting), access control and authentication, request forgery, unsafe file and data handling, memory safety, resource exhaustion, and secrets management. Each lesson is tied to its <a href="https://cwe.mitre.org/" target="_blank" rel="noopener">CWE</a> entry so you can read further.</p>
 
         <h2>Why these languages?</h2>
-        <p>We started with five of the most widely used languages: <strong>${C.languages.map((l) => esc(l.name)).join(", ")}</strong> — covering web back ends, browsers, enterprise systems and native code. More languages are planned; the content format makes adding one a matter of writing a single Markdown file.</p>
+        <p>The examples use some of the most widely used languages: <strong>${C.languages.map((l) => esc(l.name)).join(", ")}</strong> — covering web back ends, browsers, enterprise systems, cloud services and native code. More languages are planned; the content format makes adding one a matter of writing a single Markdown file.</p>
 
         <h2>Memory-safe languages and memory bugs</h2>
         <p>Seven lessons (out-of-bounds read/write, buffer overflows, use-after-free, NULL dereference) are classic C/C++ problems. Rather than skip them for Python, JavaScript, Java and C#, each example shows <em>where the weakness still bites</em> in that language — unsafe/native code, pooled buffers, WebAssembly memory, or the denial-of-service form it takes. Those examples are labelled <em>"How this applies to…"</em>.</p>

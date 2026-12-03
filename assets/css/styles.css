@@ -219,7 +219,7 @@ a.cwe-id:hover { color: var(--info); }
 }
 .line { display: flex; min-width: max-content; padding-right: 1rem; border-left: 3px solid transparent; }
 .ln { flex: 0 0 auto; width: 3.2em; padding-right: 0.9em; text-align: right; color: var(--tok-comment); user-select: none; opacity: 0.8; }
-.lc { white-space: pre; flex: 1; }
+.lc { white-space: pre; flex: 1; tab-size: 4; }  /* Go examples are gofmt-indented with tabs */
 .code-pick .line { cursor: pointer; }
 .code-pick .line:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .line.sel { background: var(--sel-bg); border-left-color: var(--accent); }
