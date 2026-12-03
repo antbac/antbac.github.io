@@ -421,7 +421,7 @@ int set_name(struct user *u, const char *input) {
 ```
 
 ## Why
-`strcpy` copies until it finds a NUL byte. A 40-character name overflows `name` and overwrites `is_admin` right behind it — privilege escalation without even needing code execution.
+`strcpy` copies until it finds a NUL byte. Sign up as 35 `A`s: the first 32 fill `name`, and the last three plus the terminator land in `is_admin`, which is now `0x00414141`. In C anything nonzero means yes, so congratulations, you're an admin — no shellcode required.
 
 ## Fix
 Check the length against the destination before copying, or use size-aware APIs. Ban `strcpy`, `strcat`, `sprintf` and `gets` in your codebase (compiler warnings and linters can enforce it).
@@ -528,7 +528,7 @@ void handle_client(int fd) {
 ```
 
 ## Why
-`buf` lives on the stack, right below the saved return address. Sending a length of 1000 overwrites it, letting the attacker redirect execution when the function returns.
+`buf` lives on the stack, right below the saved return address, and the client picks how many bytes go into it. Send a length of 1000 followed by 1000 bytes, and everything past byte 128 tramples the stack frame, including the return address, so the function "returns" wherever the attacker wrote.
 
 ## Fix
 Validate the length against the buffer size before reading. Compiler hardening (stack canaries, FORTIFY_SOURCE) and NX/ASLR make exploitation harder but don't fix the bug.

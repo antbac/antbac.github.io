@@ -329,28 +329,37 @@ short: Classic Buffer Overflow
 category: Memory Safety
 
 ## Summary
-Data is copied into a fixed-size buffer without checking that it fits — the textbook `strcpy(buf, input)` bug.
+The program copies input into a fixed-size buffer and never asks "will this fit?". The textbook case is `strcpy(name, input)`: `strcpy` keeps copying until it meets a NUL byte and has no idea how big `name` is. Declare `char name[32]`, send a 200-character name, and the extra 168 bytes spill into whatever sits next to `name` in memory: another variable, a pointer, or the function's return address. It's like a coffee machine told to "pour until the pot is empty" — the size of your cup never enters the conversation. `strcat`, `sprintf` and `gets` share the same blind spot. Even `strncpy` is less safe than its name suggests: when the input fills the buffer, it leaves out the terminating NUL, and the next string function reads straight off the end. A classic buffer overflow is the most common way to cause an out-of-bounds write (CWE-787).
 
 ## Impact
-Memory corruption leading to crashes or code execution.
+What gets overwritten decides what happens. Overwrite a neighbouring `is_admin` field and a long username becomes an admin login, no exploit code required. Overwrite a return address or function pointer and the attacker decides what code runs next. On a lucky day for you, the program merely crashes. In November 1988 the Morris worm used exactly this bug as one of its ways in: the Unix `fingerd` service read requests with `gets()` into a 512-byte buffer on the stack, so the worm sent a longer request whose extra bytes rewrote the stack frame and ran the worm's own instructions. Roughly 6,000 machines, about a tenth of the internet at the time, were infected, and Robert Morris became the first person convicted under the US Computer Fraud and Abuse Act.
 
 ## Prevention
-- Never use unbounded copy functions (`strcpy`, `strcat`, `gets`, `sprintf`).
-- Use size-aware functions (`snprintf`, `strncpy` + explicit termination, `memcpy` with checked length) or `std::string`.
-- Check the input length before copying and reject what doesn't fit.
-- Enable compiler hardening and static analysis that flags banned functions.
+- Ban the unbounded copies: `gets` (removed from the language in C11), `strcpy`, `strcat` and `sprintf`. Compiler warnings and linters can enforce the ban.
+- Every copy must know the *destination's* size: `snprintf(buf, sizeof buf, "%s", input)`, or `memcpy` only after checking the length. Don't treat `strncpy` as the safe version: it can leave the result unterminated.
+- Decide on purpose what happens to input that's too long: reject it (usually best) or truncate it deliberately. Never copy and hope.
+- Beware `sizeof` on a pointer: inside a function that receives `char *buf`, `sizeof buf` is the pointer size (8 on 64-bit), not the buffer size. Pass the size as a parameter.
+- In C++, use `std::string`, which grows to fit. Catch what slips through with `_FORTIFY_SOURCE`, stack protectors, and fuzzing under AddressSanitizer.
 
 ## Quiz
-Q: Which function is inherently unsafe and should never be used?
-- [x] gets()
-- [ ] fgets()
-- [ ] snprintf()
-> `gets` has no way to know the buffer size; it was removed from C11.
+Q: Which line safely copies a user-supplied name into `char name[32]`?
+- [ ] `strncpy(name, input, sizeof name);`
+- [ ] `if (strlen(input) <= 32) strcpy(name, input);`
+- [x] `snprintf(name, sizeof name, "%s", input);`
+- [ ] `memcpy(name, input, strlen(input) + 1);`
+> `snprintf` writes at most 31 characters plus the terminator and truncates the rest. `strncpy` fills all 32 bytes and adds no NUL when the input is 32 characters or longer, so later reads run off the end. The `<= 32` check is off by one: a 32-character name plus its NUL needs 33 bytes. `memcpy` sized by the *source* is just `strcpy` in a disguise.
 
-Q: What does a classic buffer overflow have in common with CWE-787?
-- [x] It's a specific way to cause an out-of-bounds write
-- [ ] Nothing, they are unrelated
-> CWE-120 is a child of the broader out-of-bounds write weakness: the overflow happens during a copy.
+Q: Why was `gets()` removed from C entirely, while `fgets()` is still fine?
+- [x] `gets()` isn't told the buffer size, so nothing can stop it overflowing
+- [ ] `gets()` is too slow because it reads one character at a time
+- [ ] `gets()` can't read from network connections
+> `fgets(buf, sizeof buf, stdin)` knows where to stop. `gets(buf)` only gets a pointer and reads until a newline, so whoever controls the input decides how much is written. Speed has nothing to do with it, and network input was precisely the problem: `fingerd`'s `gets()` read from the network, which is how the Morris worm got in.
+
+Q: What's wrong with this helper? `void copy_name(char *dst, const char *src) { snprintf(dst, sizeof dst, "%s", src); }`
+- [ ] Nothing: `snprintf` is always bounds-checked
+- [x] `sizeof dst` is the size of the pointer, not of the buffer it points to
+- [ ] It should use `"%32s"` to limit the name to 32 characters
+> An array passed to a function decays to a pointer, so `sizeof dst` is 8 on a 64-bit system: names get cut to 7 characters, and any destination smaller than 8 bytes overflows. `snprintf` is only as safe as the size you give it. `%32s` sets a *minimum* width (padding), not a maximum. Pass the real buffer size as a parameter.
 
 # CWE-434
 order: 12
@@ -417,27 +426,37 @@ short: Stack-based Buffer Overflow
 category: Memory Safety
 
 ## Summary
-A buffer on the stack (a local array) is overflowed. Because return addresses live on the stack, this is the classic route to hijacking control flow.
+A local array, which lives on the stack, gets written past its end. The stack is a dangerous place to overflow because of what lives next door. Each function call gets a stack frame holding its local variables and, just beyond them, the *return address*: the note saying "when you're done, continue from here". Overflowing a local buffer writes straight toward that note. Example: a server declares `char buf[128]` and then receives as many bytes as the client's length field says. The attacker claims 300 bytes and sends them: 128 fill the buffer, and the rest overwrite saved registers and the return address with a value of the attacker's choosing. When the function finishes, it doesn't go back to its caller but to wherever the attacker pointed it. Think of a sat-nav whose "home" address can be edited by anyone sitting in the back seat. Java, C#, Python and JavaScript check array bounds, so in those languages the stack risk is running *out* of it instead: recursing through attacker-nested JSON until the program throws `StackOverflowError` or `RecursionError` (closely related to CWE-674).
 
 ## Impact
-Code execution by overwriting the saved return address or other stack data; crashes.
+This is the classic route from "bad input" to "attacker's code runs". Modern defences (stack canaries, non-executable stacks, address randomization) make exploitation harder, but attackers chain around them by reusing code already in the program, and even a blocked exploit still crashes the service. In January 2003 the SQL Slammer worm fit its entire attack into one 376-byte UDP packet sent to port 1434. The packet overflowed a buffer in Microsoft SQL Server's Resolution Service (CERT classed it as a stack buffer overflow), and the worm then fired copies at random addresses as fast as the network allowed. Its population doubled about every 8.5 seconds and it infected at least 75,000 hosts within ten minutes, more than 90% of the vulnerable machines. The patch (MS02-039) had been available since July 2002.
 
 ## Prevention
-- Bounds-check all writes into local arrays; prefer `std::array::at`, `std::string`, `std::vector`.
-- Avoid `alloca` and variable-length arrays with attacker-controlled sizes.
-- Compile with stack canaries (`-fstack-protector-strong`), `_FORTIFY_SOURCE`, and keep ASLR/NX enabled.
+- Check every length against the size of the local array before writing, and never let a length field from the network decide how much to copy.
+- Prefer types that know their size: `std::string`, `std::vector`, `std::array` with `.at()`. In C#, assign `stackalloc` to a `Span<T>` so indexing stays bounds-checked.
+- Don't size `alloca` or variable-length arrays from attacker input.
+- Compile with `-fstack-protector-strong` and `_FORTIFY_SOURCE`, and keep NX and ASLR enabled. They make exploitation harder but don't fix the bug.
+- In managed languages, walk untrusted nested data iteratively with an explicit depth limit instead of recursing.
 
 ## Quiz
-Q: What does a stack canary do?
-- [x] Detects overwritten stack data before the function returns and aborts
-- [ ] Prevents all buffer overflows
-- [ ] Encrypts the stack
-> A canary is a secret value next to the return address. If an overflow changes it, the program aborts instead of returning into attacker data. It mitigates, but doesn't fix, the bug.
+Q: The binary is compiled with stack canaries. Is the stack overflow fixed?
+- [ ] Yes: the canary blocks writes past the end of the buffer
+- [ ] Yes, as long as ASLR is enabled too
+- [x] No: the overflow still happens; the canary only detects it when the function returns, and aborts
+- [ ] No, because canaries only protect heap memory
+> A canary is a secret value placed between the local variables and the return address and checked just before the function returns. If it changed, the program aborts, which turns code execution into a crash (still a denial of service). It doesn't stop the write, it can't protect other locals that are used before the check (such as a function pointer), and an attacker who leaks the canary can write it back unchanged. ASLR adds a separate hurdle but doesn't remove the bug, and canaries protect the stack, not the heap.
 
-Q: In managed languages, what's the stack-overflow risk instead?
-- [x] Unbounded recursion causing a StackOverflowError/crash (DoS)
-- [ ] Return address overwrite
-> Bounds checks prevent stack smashing, but attacker-controlled recursion depth (e.g. deeply nested JSON) can still exhaust the stack.
+Q: Why does overflowing a *stack* buffer so often lead to code execution?
+- [x] The function's return address is stored in the same stack frame, just past its local variables
+- [ ] Stack memory is executable by default on modern systems
+- [ ] Stack buffers are larger than heap buffers, so more data fits in the overflow
+> Overwrite the saved return address and the function "returns" wherever the attacker likes. Modern systems actually mark the stack non-executable (NX), which is why attackers now jump into existing code instead (return-oriented programming). Buffer size is irrelevant: what matters is what sits next to the buffer.
+
+Q: A Python API recursively walks user-supplied JSON. What's its version of a stack overflow?
+- [ ] A long string can overwrite the interpreter's return address
+- [x] A deeply nested document like `[[[[…]]]]` exceeds the recursion limit and raises `RecursionError`, crashing the request
+- [ ] None: Python grows the stack as much as needed
+> Python checks bounds, so there's no stack smashing. But its default recursion limit is about 1,000 frames, and a document nested a few thousand levels deep is only a few kilobytes. Repeat that request and workers keep failing: a denial of service. Walk the structure iteratively and reject anything deeper than a real document would ever be.
 
 # CWE-502
 order: 15
