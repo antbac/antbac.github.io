@@ -138,7 +138,7 @@
       const absNote = input.startsWith("/") ? '\n<span class="pg-comment"># absolute input: join() threw the base directory away</span>' : "";
       return {
         vulnerable:
-          `<pre class="pg-out"><span class="pg-comment"># join(BASE, input)</span>\n${esc(joined)}${absNote}\n<span class="pg-comment"># what the OS opens</span>\n<span class="${inside(resolved) ? "pg-user" : "pg-injected"}">${esc(resolved)}</span>\n\n<span class="pg-comment"># with a naive  input.replace("../", "")  filter</span>\n<span class="${inside(resolvedFiltered) ? "pg-user" : "pg-injected"}">${esc(resolvedFiltered)}</span></pre>`,
+          `<pre class="pg-out"><span class="pg-comment"># join(BASE, input)</span>\n${esc(joined)}${absNote}\n<span class="pg-comment"># what the OS opens</span>\n<span class="${inside(resolved) ? "pg-user" : "pg-injected"}">${esc(resolved)}</span>\n\n<span class="pg-comment"># with a naive  input.replaceAll("../", "")  filter (single pass)</span>\n<span class="${inside(resolvedFiltered) ? "pg-user" : "pg-injected"}">${esc(resolvedFiltered)}</span></pre>`,
         vulnerableVerdict: inside(resolved) && inside(resolvedFiltered)
           ? { bad: false, text: "This one stays inside the base directory. Try a preset that climbs out." }
           : { bad: true, text: "Escaped the base directory — the server would read a file it never meant to expose." },

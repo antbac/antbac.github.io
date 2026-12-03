@@ -229,14 +229,14 @@ def download():
 +++         abort(404)
     return send_file(path)
 
-# Or simply: return send_from_directory(BASE, name)  — it performs the same check
+# Or simply: return send_from_directory(BASE, name)  — rejects .. and absolute paths (doesn't check symlinks)
 ```
 
 ## Why
 `?file=../../../etc/passwd` walks out of the base directory. Worse, `os.path.join` *discards* `BASE` entirely if `name` is absolute (`?file=/etc/passwd`).
 
 ## Fix
-`resolve()` collapses `..` and symlinks into the real target path; `is_relative_to` then verifies it's still inside `BASE`. Flask's `send_from_directory` does this for you.
+`resolve()` collapses `..` and symlinks into the real target path; `is_relative_to` then verifies it's still inside `BASE`. Flask's `send_from_directory` rejects `..` and absolute paths for you, but checks only the path text: it follows symlinks inside `BASE`, so keep that directory's contents trusted.
 
 # CWE-416
 applicability: limited
@@ -553,7 +553,7 @@ def restore():
 ```
 
 ## Why
-`pickle.loads` can call any function during loading via `__reduce__`. A crafted payload runs `os.system(...)` the moment it is deserialized — before your code even looks at it.
+A pickle stream can instruct `pickle.loads` to call any importable function with chosen arguments (attackers build these payloads with `__reduce__`). A crafted payload runs `os.system(...)` the moment it is deserialized — before your code even looks at it.
 
 ## Fix
 Use a data-only format (JSON) and sign what you hand to clients so it can't be tampered with. Still validate the values you read back.

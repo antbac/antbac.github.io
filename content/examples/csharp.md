@@ -207,7 +207,7 @@ app.MapGet("/download", (string file) =>
 `../../etc/passwd` climbs out of the folder, and `Path.Combine` *returns the second argument unchanged* if it's rooted (`/etc/passwd` or `C:\Windows\...`).
 
 ## Fix
-`GetFullPath` resolves `..` segments; the prefix check (with a trailing separator) confirms the result is inside the base directory.
+`GetFullPath` resolves `..` segments; the prefix check (with a trailing separator) confirms the result is inside the base directory. `GetFullPath` only works on the path text and doesn't follow symlinks, so don't let untrusted users create links inside the base directory.
 
 # CWE-416
 applicability: limited
@@ -527,17 +527,17 @@ public record UiState(string Theme);
 
 app.MapPost("/session/restore", async (HttpRequest req) =>
 {
-+++     var state = await JsonSerializer.DeserializeAsync<UiState>(req.Body);   // System.Text.Json
++++     var state = await JsonSerializer.DeserializeAsync<UiState>(req.Body, JsonSerializerOptions.Web);   // System.Text.Json
 +++     var theme = state?.Theme == "dark" ? "dark" : "light";
     return Results.Ok(new { theme });
 });
 ```
 
 ## Why
-`TypeNameHandling.All` lets the JSON choose which .NET type to instantiate via `$type`. Gadget types (e.g. `ObjectDataProvider`) execute code during deserialization. `BinaryFormatter` had the same flaw and was removed in .NET 9.
+`TypeNameHandling.All` lets the JSON choose which .NET type to instantiate via `$type`. Gadget types (e.g. `ObjectDataProvider`) execute code during deserialization. `BinaryFormatter` has the same flaw; since .NET 9 its in-box implementation always throws (it still works in .NET Framework and via an unsupported compatibility package).
 
 ## Fix
-Deserialize into a fixed, concrete type with `System.Text.Json` (no type metadata). If you need polymorphism, use `[JsonDerivedType]` with an explicit allow-list.
+Deserialize into a fixed, concrete type with `System.Text.Json` (no type metadata). `JsonSerializerOptions.Web` (.NET 9+) applies ASP.NET Core's defaults, so the JSON key `theme` binds to `Theme`. If you need polymorphism, use `[JsonDerivedType]` with an explicit allow-list.
 
 # CWE-122
 applicability: limited

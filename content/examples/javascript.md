@@ -216,7 +216,7 @@ app.get("/download", (req, res) => {
 `path.join` happily normalizes `../../etc/passwd` into `/etc/passwd`, so the request reads any file the Node process can access.
 
 ## Fix
-Resolve the final absolute path and verify it is still inside `BASE` (note the trailing separator, so `/srv/app/files-secret` doesn't pass). The `root` option of `sendFile` performs this check for you.
+Resolve the final absolute path and verify it is still inside `BASE` (note the trailing separator, so `/srv/app/files-secret` doesn't pass). `path.resolve` only works on the path text, so add `fs.realpath` if symlinks inside `BASE` could point elsewhere. The `root` option of `sendFile` blocks escapes for you by rejecting any path containing `..` (403).
 
 # CWE-416
 applicability: limited

@@ -184,7 +184,7 @@ Reading secrets (config files, keys, `/etc/passwd`), overwriting files, or achie
 
 ## Prevention
 - Prefer indirect references: map an ID to a filename on the server instead of accepting paths.
-- If you must accept a name, canonicalize (resolve) the full path and verify it is still inside the base directory.
+- If you must accept a name, canonicalize (resolve) the full path and verify it is still inside the base directory. Compare whole path components (or add a trailing separator before a prefix check), or `/srv/files-old` will pass a check for `/srv/files`.
 - Reject absolute paths and path separators when only a simple file name is expected.
 - Run with least privilege so the process can't read sensitive files anyway.
 
@@ -195,10 +195,10 @@ Q: Why is removing "../" from the input not enough?
 > Filtering is fragile. Resolve the final path and check it's inside the allowed directory.
 
 Q: What's the robust check?
-- [x] Resolve the full canonical path, then verify it starts with the canonical base directory
+- [x] Resolve the full canonical path, then verify it is inside the canonical base directory, comparing whole path components
 - [ ] Check that the name ends with ".txt"
 - [ ] URL-decode the input once
-> Canonicalization removes `..`, symlinks and redundant separators, so the containment check sees the real target.
+> Canonicalization removes `..`, symlinks and redundant separators, so the containment check sees the real target. Compare components, not raw strings: a plain prefix check would let `/srv/files-old/x` pass for base `/srv/files`. Note that some "resolve" functions are purely textual (`path.resolve` in Node, `Path.GetFullPath` in .NET) and don't follow symlinks.
 
 # CWE-416
 order: 7
@@ -468,19 +468,19 @@ category: Files & Data
 The application deserializes attacker-controlled data with a format that can instantiate arbitrary types (pickle, Java serialization, BinaryFormatter, YAML with tags). Object construction and "magic" methods run attacker-chosen code paths ("gadget chains").
 
 ## Impact
-Remote code execution, often pre-authentication.
+Usually remote code execution, sometimes reachable without logging in. Even without a usable gadget chain, attackers can tamper with the restored objects (for example, role or price fields) or exhaust memory and CPU with deeply nested or oversized object graphs.
 
 ## Prevention
 - Don't deserialize untrusted data with native object serializers — use data-only formats like JSON into explicit DTOs.
 - If a polymorphic serializer is required, use strict type allow-lists.
-- Sign (HMAC) serialized data you round-trip through clients, and verify before parsing.
-- Use safe loaders (`yaml.safe_load`, Jackson without default typing).
+- Sign (HMAC) serialized data you round-trip through clients, and verify before parsing. Signing only stops tampering while the key stays secret: in 2025 Microsoft reported attackers using over 3,000 publicly disclosed ASP.NET machine keys to forge ViewState and run code. So pair signing with a data-only format; don't rely on it to make a native serializer safe.
+- Use safe loaders (`yaml.safe_load`; Jackson without default typing and without class-name type ids such as `@JsonTypeInfo(use = Id.CLASS)`).
 
 ## Quiz
 Q: Which Python call is dangerous on untrusted input?
 - [x] pickle.loads(data)
 - [ ] json.loads(data)
-> Pickle can invoke arbitrary callables during loading (`__reduce__`). JSON only produces plain data.
+> A pickle stream can tell the unpickler to import and call any function (such as `os.system`) with arguments of the attacker's choice. Attackers usually build such payloads with a class whose `__reduce__` returns that function and its arguments; the victim doesn't need that class. JSON only produces plain data (dicts, lists, strings, numbers).
 
 Q: Why can merely *loading* an object lead to code execution?
 - [x] Deserializers call constructors/magic methods that attackers can chain together (gadgets)
