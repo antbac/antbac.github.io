@@ -107,15 +107,27 @@ function parseSections(body, file) {
   }));
 }
 
+// Line markers: ">>> " marks vulnerable lines, "+++ " highlights fixed lines.
+const MARKERS = [">>>", "+++"];
+
 function extractCode(text, marker, file, where) {
   const m = text.match(/```([\w#+-]*)\n([\s\S]*?)\n```/);
   if (!m) {
     err(file, `${where}: missing code block`);
     return null;
   }
+  // Anything besides the one code block would be silently dropped.
+  const rest = text.replace(m[0], "").trim();
+  if (rest) err(file, `${where}: only one code block is allowed here, found extra content: ${rest.slice(0, 60)}`);
+  const other = MARKERS.find((x) => x !== marker);
   const lines = [];
   const marked = [];
   for (const raw of m[2].split("\n")) {
+    if (raw.startsWith(other + " ") || raw === other) {
+      err(file, `${where}: "${other} " is not used in this block (use "${marker} ")`);
+    } else if (MARKERS.some((x) => raw.startsWith(x) && raw.length > x.length && raw[x.length] !== " ")) {
+      err(file, `${where}: marker needs a space after it: ${raw.slice(0, 40)}`);
+    }
     if (raw.startsWith(marker + " ") || raw === marker) {
       marked.push(lines.length + 1);
       lines.push(raw.slice(marker.length + 1));
@@ -146,8 +158,12 @@ function checkNumber(file, what, key, value, { integer = false } = {}) {
   if (!Number.isFinite(n) || (integer && !Number.isInteger(n))) err(file, `${what}: "${key}" must be a${integer ? "n integer" : " number"}, got "${value}"`);
 }
 
-function parseBullets(text) {
-  return text.split("\n").filter((l) => /^\s*-\s+/.test(l)).map((l) => l.replace(/^\s*-\s+/, "").trim());
+function parseBullets(text, file, what) {
+  const lines = text.split("\n").filter((l) => l.trim());
+  for (const l of lines) {
+    if (!/^\s*-\s+/.test(l)) err(file, `${what} Prevention: every line must be a "- " bullet (one line per bullet): ${l.trim().slice(0, 60)}`);
+  }
+  return lines.filter((l) => /^\s*-\s+/.test(l)).map((l) => l.replace(/^\s*-\s+/, "").trim());
 }
 
 function parseQuiz(text, file, id) {
@@ -158,13 +174,19 @@ function parseQuiz(text, file, id) {
       q = { q: line.slice(2).trim(), options: [], answer: -1, explain: "" };
       questions.push(q);
     } else if (q && /^- \[( |x)\] /.test(line)) {
-      if (line[3] === "x") q.answer = q.options.length;
+      if (line[3] === "x") {
+        if (q.answer >= 0) err(file, `CWE-${id} quiz "${q.q}" has more than one answer marked [x]`);
+        q.answer = q.options.length;
+      }
       q.options.push(line.slice(6).trim());
     } else if (q && line.startsWith(">")) {
       q.explain += (q.explain ? " " : "") + line.slice(1).trim();
+    } else if (line.trim()) {
+      err(file, `CWE-${id} quiz: unrecognized line (expected "Q: ", "- [ ] ", "- [x] " or "> "): ${line.slice(0, 60)}`);
     }
   }
   for (const item of questions) {
+    if (!item.explain) warn(`CWE-${id} quiz "${item.q}" has no "> " explanation`);
     if (item.answer < 0) err(file, `CWE-${id} quiz "${item.q}" has no correct answer marked`);
     if (item.options.length < 2) err(file, `CWE-${id} quiz "${item.q}" needs at least 2 options`);
   }
@@ -242,7 +264,7 @@ function buildCwe(s, file) {
     playground: s.meta.playground || null,
     summary: s.subs.summary || "",
     impact: s.subs.impact || "",
-    prevention: parseBullets(s.subs.prevention || ""),
+    prevention: parseBullets(s.subs.prevention || "", file, what),
     quiz: parseQuiz(s.subs.quiz || "", file, s.id),
   };
 }

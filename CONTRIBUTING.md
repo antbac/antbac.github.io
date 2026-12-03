@@ -69,6 +69,8 @@ Rules:
 
 - Prefix vulnerable lines with `>>> ` (these are the "correct answers" in *Spot the bug*).
 - Prefix fixed lines with `+++ ` to highlight them.
+- The marker is followed by one space, then the line as written. Use `>>> ` only in *Vulnerable* and `+++ ` only in *Secure*; the build rejects a marker in the wrong block or without its space.
+- *Vulnerable* and *Secure* contain only the one code block. Put explanations in *Why* and *Fix*.
 - The text after the opening ```` ``` ```` is for editors only; highlighting uses the language `id`. The highlighter knows `python`, `javascript`, `java`, `csharp`, `cpp`; add a keyword list for a new language in `assets/js/highlight.js` (the build warns if it is missing).
 
 Example section fields (lines directly under `# CWE-<id>`):
@@ -141,7 +143,7 @@ Metadata lines directly under the heading:
 | `category` | yes | Groups cards in the filter. Reuse an existing one; a new category also needs a hint in `HINTS` in `assets/js/app.js` (the build warns otherwise) |
 | `playground` | no | Payload lab id: `sqli`, `xss`, `path`, `cmd` or `ssrf` (see `window.SCAPlaygrounds` in `assets/js/playgrounds.js`) |
 
-Then the sections `## Summary`, `## Impact`, `## Prevention` (a `- ` bullet list) and `## Quiz`, all required.
+Then the sections `## Summary`, `## Impact`, `## Prevention` (a `- ` bullet list, one line per bullet) and `## Quiz`, all required.
 
 The build rejects unknown field names and headings, so a typo can't silently drop content.
 
@@ -153,6 +155,8 @@ Q: Question text?
 - [x] right answer
 > Explanation shown after answering.
 ```
+
+Each question needs at least two options and exactly one `[x]`. Every non-blank line in the quiz must start with `Q:`, `- [ ] `, `- [x] ` or `>`; the build rejects anything else (such as `-[ ]` or `* [ ]`) and warns about a question without an explanation.
 
 ## Quality bar
 
