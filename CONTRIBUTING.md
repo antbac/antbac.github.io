@@ -2,9 +2,21 @@
 
 All lesson content is plain Markdown in `content/`; the site reads it from the generated `assets/data/content.js`.
 
+## Where things live
+
+```
+content/
+  languages/<lang>.md               one per language: front matter only (see "Add a new language")
+  lessons/cwe-<id>-<slug>/          one folder per weakness, e.g. lessons/cwe-89-sql-injection/
+    lesson.md                       weakness text: metadata, Summary, Impact, Prevention, Quiz
+    python.md, javascript.md, …     the code example for each language, named after its language id
+```
+
+Every lesson file starts with the same `# CWE-<id>` heading as its folder, so searching for `# CWE-89` finds all of them. The folder's slug is free text for humans (usually the lesson's `short` title); only the `cwe-<id>` prefix is used. Lesson order on the site comes from `order` in `lesson.md`, not from folder names.
+
 ## Workflow
 
-1. Edit `content/cwes.md` (weakness text, quizzes) or `content/examples/<lang>.md` (code examples).
+1. Edit the files for the lesson in `content/lessons/cwe-<id>-<slug>/`.
 2. Rebuild and validate:
 
    ```bash
@@ -15,31 +27,20 @@ All lesson content is plain Markdown in `content/`; the site reads it from the g
 3. Preview: `python3 -m http.server 8000`, then open <http://localhost:8000/#/cwe/89/python> (any `#/cwe/<id>/<lang>`). Try *Spot the bug*, the quiz and, where present, the payload lab.
 4. Commit the Markdown **and** the regenerated `assets/data/content.js` together. CI runs `node scripts/build.mjs --check`, which fails if they don't match. Never edit `content.js` by hand.
 
-HTML comments (`<!-- ... -->`) are stripped before parsing, so you can leave notes for other contributors anywhere in the Markdown.
+HTML comments (`<!-- ... -->`) are stripped before parsing, so you can leave notes for other contributors anywhere in the Markdown (several lessons keep their sources in a comment at the top of `lesson.md`).
 
 ## Edit an existing lesson
 
-- Weakness text and quiz: the `# CWE-<id>` section in `content/cwes.md`.
-- Code example for one language: the `# CWE-<id>` section in `content/examples/<lang>.md`.
+- Weakness text and quiz: `content/lessons/cwe-<id>-<slug>/lesson.md`.
+- Code example for one language: `content/lessons/cwe-<id>-<slug>/<lang>.md`.
 
-Sections appear in the same order in every file (by lesson order), so searching for `# CWE-89` finds the right place.
+## Add a code example
 
-## Add a new language
-
-Create `content/examples/<id>.md`:
+Create `content/lessons/cwe-<id>-<slug>/<lang>.md`, where `<lang>` is a language id from `content/languages/`:
 
 ````markdown
----
-id: go
-name: Go
-ext: go
-order: 6
-frameworks: net/http, database/sql
-memoryNote: Shown on "limited" examples — explain how memory bugs do/don't apply.
----
-
 # CWE-89
-applicability: native          # or "limited" if the runtime prevents the classic form
+applicability: native
 context: database/sql
 
 ## Vulnerable
@@ -69,7 +70,30 @@ Rules:
 - Prefix vulnerable lines with `>>> ` (these are the "correct answers" in *Spot the bug*).
 - Prefix fixed lines with `+++ ` to highlight them.
 - The text after the opening ```` ``` ```` is for editors only; highlighting uses the language `id`. The highlighter knows `python`, `javascript`, `java`, `csharp`, `cpp`; add a keyword list for a new language in `assets/js/highlight.js` (the build warns if it is missing).
-- You can also split a language into several files: `content/examples/<id>/*.md` (no front matter, just `# CWE-` sections).
+
+Example section fields (lines directly under `# CWE-<id>`):
+
+| Field | Meaning |
+|---|---|
+| `applicability` | `native` (default) or `limited` — the runtime prevents the classic form |
+| `context` | Short note on the setting, e.g. the framework used |
+
+Allowed headings in an example: `## Vulnerable`, `## Secure`, `## Why`, `## Fix` — all four are required.
+
+## Add a new language
+
+Create `content/languages/<id>.md` containing only front matter (the file name must match `id`), then add `<id>.md` examples to the lesson folders. The build warns about every lesson that has no example yet.
+
+```markdown
+---
+id: go
+name: Go
+ext: go
+order: 6
+frameworks: net/http, database/sql
+memoryNote: Shown on "limited" examples — explain how memory bugs do/don't apply.
+---
+```
 
 Front matter fields (all on one line each):
 
@@ -82,18 +106,30 @@ Front matter fields (all on one line each):
 | `frameworks` | no | Frameworks the examples use; included in the data, not currently displayed |
 | `memoryNote` | no | Shown on examples marked `applicability: limited` |
 
-Example section fields (lines directly under `# CWE-<id>`):
-
-| Field | Meaning |
-|---|---|
-| `applicability` | `native` (default) or `limited` — the runtime prevents the classic form |
-| `context` | Short note on the setting, e.g. the framework used |
-
-Allowed headings in an example section: `## Vulnerable`, `## Secure`, `## Why`, `## Fix` — all four are required.
-
 ## Add a new weakness
 
-Add a `# CWE-<id>` section to `content/cwes.md`, placed by its `order`, then add an example for it in every language file.
+Create a folder `content/lessons/cwe-<id>-<slug>/` (lowercase, e.g. `cwe-89-sql-injection`) with a `lesson.md` that starts with `# CWE-<id>`, then add an example for every language (see "Add a code example").
+
+```markdown
+# CWE-89
+order: 2
+name: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')
+short: SQL Injection
+category: Injection
+playground: sqli
+
+## Summary
+...
+
+## Impact
+...
+
+## Prevention
+- ...
+
+## Quiz
+Q: ...
+```
 
 Metadata lines directly under the heading:
 

@@ -50,8 +50,10 @@ assets/js/app.js                 routing, exercises, quizzes, progress, category
 assets/js/highlight.js           tiny syntax highlighter (keyword list per language id)
 assets/js/playgrounds.js         payload labs (simulations), registered in window.SCAPlaygrounds
 assets/data/content.js           GENERATED from content/ — don't edit by hand
-content/cwes.md                  one section per weakness: metadata, summary, impact, prevention, quiz
-content/examples/<lang>.md       one file per language: front matter + one section per CWE
+content/languages/<lang>.md      one file per language: front matter only (name, order, notes)
+content/lessons/cwe-<id>-<slug>/ one folder per weakness, e.g. cwe-89-sql-injection/
+  lesson.md                      metadata, summary, impact, prevention, quiz
+  <lang>.md                      the code example for one language (python.md, java.md, …)
 scripts/build.mjs                content/ → assets/data/content.js, with validation
 .github/workflows/pages.yml      build + deploy to GitHub Pages
 .github/workflows/check.yml      content validation for pushes and pull requests
@@ -59,7 +61,7 @@ scripts/build.mjs                content/ → assets/data/content.js, with valid
 
 ## Adding content
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). In short: edit the Markdown in `content/`, run `node scripts/build.mjs`, preview locally, and commit both the Markdown and the regenerated `assets/data/content.js`.
+See [CONTRIBUTING.md](CONTRIBUTING.md). In short: everything about one weakness lives in its folder under `content/lessons/`; edit the Markdown there, run `node scripts/build.mjs`, preview locally, and commit both the Markdown and the regenerated `assets/data/content.js`.
 
 ## Disclaimer
 

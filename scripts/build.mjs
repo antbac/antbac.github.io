@@ -5,10 +5,11 @@
 //   node scripts/build.mjs           validate content and (re)write assets/data/content.js
 //   node scripts/build.mjs --check   validate only; fail if content.js is out of date (used in CI)
 //
-//   content/cwes.md                  -> weakness reference + quizzes
-//   content/examples/<lang>.md       -> one language (front matter + "# CWE-<id>" sections)
-//   content/examples/<lang>/*.md     -> optional extra sections for that language
+//   content/languages/<lang>.md                 -> one language (front matter only)
+//   content/lessons/cwe-<id>-<slug>/lesson.md   -> weakness text + quiz ("# CWE-<id>" section)
+//   content/lessons/cwe-<id>-<slug>/<lang>.md   -> that weakness's code example in one language
 //
+// The format of each file is documented in CONTRIBUTING.md.
 // Exit code 1 on errors (malformed content), warnings for gaps (missing examples).
 // The "generated" date in the output only changes when the content itself changes,
 // so rebuilding unchanged content leaves content.js byte-for-byte identical.
@@ -170,19 +171,64 @@ function parseQuiz(text, file, id) {
   return questions;
 }
 
-// ---------- CWEs ----------
-const cweFile = path.join(CONTENT, "cwes.md");
-const cwes = parseSections(read(cweFile), cweFile).map((s) => {
+// ---------- Languages ----------
+// content/languages/<id>.md holds only the front matter for one language.
+const langDir = path.join(CONTENT, "languages");
+const languages = [];
+for (const entry of fs.readdirSync(langDir).sort()) {
+  const file = path.join(langDir, entry);
+  if (!entry.endsWith(".md")) { err(file, "unexpected file (expected <language id>.md)"); continue; }
+  const { meta, body } = parseFrontMatter(read(file));
+  if (!meta || !meta.id || !meta.name) {
+    err(file, "language file needs front matter with at least id and name");
+    continue;
+  }
+  for (const k of Object.keys(meta)) {
+    if (!LANGUAGE_META.includes(k)) err(file, `unknown front matter field "${k}" (allowed: ${LANGUAGE_META.join(", ")})`);
+  }
+  if (entry !== `${meta.id}.md`) err(file, `file name must match the language id ("${meta.id}.md")`);
+  if (meta.id === "lesson") err(file, `"lesson" is reserved (lesson.md holds the weakness text)`);
+  if (body.trim()) err(file, `only front matter belongs here; examples go in content/lessons/<lesson>/${meta.id}.md`);
+  checkNumber(file, "front matter", "order", meta.order);
+  if (languages.some((l) => l.id === meta.id)) err(file, `duplicate language id "${meta.id}"`);
+  if (HIGHLIGHT_LANGS && !HIGHLIGHT_LANGS.has(meta.id)) {
+    warn(`${meta.id}: no keyword list in assets/js/highlight.js; code is shown without keyword highlighting`);
+  }
+  languages.push({
+    id: meta.id,
+    name: meta.name,
+    ext: meta.ext || meta.id,
+    order: Number(meta.order || 99),
+    frameworks: meta.frameworks || "",
+    memoryNote: meta.memoryNote || "",
+    examples: {},
+  });
+}
+const langById = new Map(languages.map((l) => [l.id, l]));
+
+// ---------- Lessons ----------
+// content/lessons/cwe-<id>-<slug>/lesson.md   weakness text + quiz ("# CWE-<id>" section)
+// content/lessons/cwe-<id>-<slug>/<lang>.md   code example for one language ("# CWE-<id>" section)
+
+// Parse a lesson file that must contain exactly one "# CWE-<id>" section with the folder's id.
+function parseOne(file, id) {
+  const sections = parseSections(read(file), file);
+  if (sections.length !== 1) { err(file, `expected exactly one "# CWE-${id}" section, found ${sections.length}`); return null; }
+  if (sections[0].id !== id) { err(file, `heading is "# CWE-${sections[0].id}" but the folder is for CWE-${id}`); return null; }
+  return sections[0];
+}
+
+function buildCwe(s, file) {
   const what = `CWE-${s.id}`;
   checkKeys(s, CWE_META, CWE_SECTIONS, what);
   const need = ["order", "name", "short", "category"];
-  for (const k of need) if (!s.meta[k]) err(cweFile, `CWE-${s.id} missing "${k}"`);
+  for (const k of need) if (!s.meta[k]) err(file, `CWE-${s.id} missing "${k}"`);
   for (const k of CWE_SECTIONS) {
-    if (!s.subs[k]) err(cweFile, `CWE-${s.id} missing "## ${k}" section`);
+    if (!s.subs[k]) err(file, `CWE-${s.id} missing "## ${k}" section`);
   }
-  checkNumber(cweFile, what, "order", s.meta.order, { integer: true });
+  checkNumber(file, what, "order", s.meta.order, { integer: true });
   if (s.meta.playground && PLAYGROUNDS && !PLAYGROUNDS.has(s.meta.playground)) {
-    err(cweFile, `${what}: unknown playground "${s.meta.playground}" (defined in assets/js/playgrounds.js: ${[...PLAYGROUNDS].join(", ")})`);
+    err(file, `${what}: unknown playground "${s.meta.playground}" (defined in assets/js/playgrounds.js: ${[...PLAYGROUNDS].join(", ")})`);
   }
   if (s.meta.category && HINT_CATEGORIES && !HINT_CATEGORIES.has(s.meta.category)) {
     warn(`${what}: category "${s.meta.category}" has no hint in HINTS (assets/js/app.js); a generic hint is shown`);
@@ -197,83 +243,67 @@ const cwes = parseSections(read(cweFile), cweFile).map((s) => {
     summary: s.subs.summary || "",
     impact: s.subs.impact || "",
     prevention: parseBullets(s.subs.prevention || ""),
-    quiz: parseQuiz(s.subs.quiz || "", cweFile, s.id),
+    quiz: parseQuiz(s.subs.quiz || "", file, s.id),
   };
-}).sort((a, b) => a.order - b.order);
-
-const cweIds = new Set(cwes.map((c) => c.id));
-if (cweIds.size !== cwes.length) {
-  const seen = new Set();
-  for (const c of cwes) { if (seen.has(c.id)) err(cweFile, `duplicate section "# CWE-${c.id}"`); seen.add(c.id); }
 }
+
+function buildExample(s, src) {
+  checkKeys(s, EXAMPLE_META, EXAMPLE_SECTIONS, `CWE-${s.id}`);
+  if (s.meta.applicability && !APPLICABILITY.includes(s.meta.applicability)) {
+    err(src, `CWE-${s.id}: applicability must be one of ${APPLICABILITY.join(", ")}, got "${s.meta.applicability}"`);
+  }
+  const vuln = s.subs.vulnerable && extractCode(s.subs.vulnerable, ">>>", src, `CWE-${s.id} Vulnerable`);
+  const secure = s.subs.secure && extractCode(s.subs.secure, "+++", src, `CWE-${s.id} Secure`);
+  if (!vuln || !secure) { err(src, `CWE-${s.id} needs "## Vulnerable" and "## Secure" code blocks`); return null; }
+  if (!vuln.marked.length) err(src, `CWE-${s.id}: no vulnerable line marked with ">>> "`);
+  if (!secure.marked.length) warn(`${path.relative(ROOT, src)}: secure code has no "+++ " highlighted lines`);
+  if (!s.subs.why) err(src, `CWE-${s.id}: missing "## Why"`);
+  if (!s.subs.fix) err(src, `CWE-${s.id}: missing "## Fix"`);
+  return {
+    applicability: s.meta.applicability || "native",
+    context: s.meta.context || "",
+    vulnerable: { code: vuln.code, lines: vuln.marked },
+    secure: { code: secure.code, lines: secure.marked },
+    why: s.subs.why || "",
+    fix: s.subs.fix || "",
+  };
+}
+
+const lessonsDir = path.join(CONTENT, "lessons");
+const cwes = [];
+const folderOf = new Map();
+for (const dirName of fs.readdirSync(lessonsDir).sort()) {
+  const dir = path.join(lessonsDir, dirName);
+  if (!fs.statSync(dir).isDirectory()) { err(dir, "unexpected file (each lesson is a folder named cwe-<id>-<slug>)"); continue; }
+  const m = dirName.match(/^cwe-(\d+)(-[a-z0-9]+)*$/);
+  if (!m) { err(dir, `folder name must be cwe-<id>-<slug> in lowercase, e.g. cwe-89-sql-injection`); continue; }
+  const id = m[1];
+  if (folderOf.has(id)) { err(dir, `CWE-${id} already has a lesson folder: ${folderOf.get(id)}`); continue; }
+  folderOf.set(id, dirName);
+  const lessonFile = path.join(dir, "lesson.md");
+  if (!fs.existsSync(lessonFile)) { err(dir, "missing lesson.md (the weakness text and quiz)"); continue; }
+  const s = parseOne(lessonFile, id);
+  if (!s) continue;
+  cwes.push(buildCwe(s, lessonFile));
+  for (const entry of fs.readdirSync(dir).sort()) {
+    if (entry === "lesson.md") continue;
+    const file = path.join(dir, entry);
+    const lang = entry.endsWith(".md") && langById.get(entry.slice(0, -3));
+    if (!lang) { err(file, `unexpected file; examples are named after a language in content/languages/ (${[...langById.keys()].join(", ")})`); continue; }
+    const ex = parseOne(file, id);
+    const built = ex && buildExample(ex, file);
+    if (built) lang.examples[id] = built;
+  }
+}
+cwes.sort((a, b) => a.order - b.order);
+
 const orders = new Map();
 for (const c of cwes) {
-  if (orders.has(c.order)) err(cweFile, `CWE-${c.id} and CWE-${orders.get(c.order)} share order ${c.order}`);
+  if (orders.has(c.order)) err(path.join(lessonsDir, folderOf.get(c.id)), `CWE-${c.id} and CWE-${orders.get(c.order)} share order ${c.order}`);
   orders.set(c.order, c.id);
 }
-
-// ---------- Languages ----------
-const exDir = path.join(CONTENT, "examples");
-const languages = [];
-for (const entry of fs.readdirSync(exDir).sort()) {
-  const file = path.join(exDir, entry);
-  if (!entry.endsWith(".md")) continue;
-  const { meta, body } = parseFrontMatter(read(file));
-  if (!meta || !meta.id || !meta.name) {
-    err(file, "language file needs front matter with at least id and name");
-    continue;
-  }
-  for (const k of Object.keys(meta)) {
-    if (!LANGUAGE_META.includes(k)) err(file, `unknown front matter field "${k}" (allowed: ${LANGUAGE_META.join(", ")})`);
-  }
-  checkNumber(file, "front matter", "order", meta.order);
-  if (languages.some((l) => l.id === meta.id)) err(file, `duplicate language id "${meta.id}"`);
-  if (HIGHLIGHT_LANGS && !HIGHLIGHT_LANGS.has(meta.id)) {
-    warn(`${meta.id}: no keyword list in assets/js/highlight.js; code is shown without keyword highlighting`);
-  }
-  const sectionSources = [[file, body]];
-  const extraDir = path.join(exDir, meta.id);
-  if (fs.existsSync(extraDir)) {
-    for (const extra of fs.readdirSync(extraDir).sort()) {
-      if (extra.endsWith(".md")) sectionSources.push([path.join(extraDir, extra), read(path.join(extraDir, extra))]);
-    }
-  }
-  const examples = {};
-  for (const [src, text] of sectionSources) {
-    for (const s of parseSections(text, src)) {
-      if (!cweIds.has(s.id)) warn(`${meta.id}: CWE-${s.id} has an example but no entry in cwes.md (it will be ignored)`);
-      if (examples[s.id]) err(src, `duplicate example for CWE-${s.id}`);
-      checkKeys(s, EXAMPLE_META, EXAMPLE_SECTIONS, `CWE-${s.id}`);
-      if (s.meta.applicability && !APPLICABILITY.includes(s.meta.applicability)) {
-        err(src, `CWE-${s.id}: applicability must be one of ${APPLICABILITY.join(", ")}, got "${s.meta.applicability}"`);
-      }
-      const vuln = s.subs.vulnerable && extractCode(s.subs.vulnerable, ">>>", src, `CWE-${s.id} Vulnerable`);
-      const secure = s.subs.secure && extractCode(s.subs.secure, "+++", src, `CWE-${s.id} Secure`);
-      if (!vuln || !secure) { err(src, `CWE-${s.id} needs "## Vulnerable" and "## Secure" code blocks`); continue; }
-      if (!vuln.marked.length) err(src, `CWE-${s.id}: no vulnerable line marked with ">>> "`);
-      if (!secure.marked.length) warn(`${meta.id}: CWE-${s.id} secure code has no "+++ " highlighted lines`);
-      if (!s.subs.why) err(src, `CWE-${s.id}: missing "## Why"`);
-      if (!s.subs.fix) err(src, `CWE-${s.id}: missing "## Fix"`);
-      examples[s.id] = {
-        applicability: s.meta.applicability || "native",
-        context: s.meta.context || "",
-        vulnerable: { code: vuln.code, lines: vuln.marked },
-        secure: { code: secure.code, lines: secure.marked },
-        why: s.subs.why || "",
-        fix: s.subs.fix || "",
-      };
-    }
-  }
-  for (const id of cweIds) if (!examples[id]) warn(`${meta.id}: no example yet for CWE-${id}`);
-  languages.push({
-    id: meta.id,
-    name: meta.name,
-    ext: meta.ext || meta.id,
-    order: Number(meta.order || 99),
-    frameworks: meta.frameworks || "",
-    memoryNote: meta.memoryNote || "",
-    examples,
-  });
+for (const l of languages) {
+  for (const c of cwes) if (!l.examples[c.id]) warn(`${l.id}: no example yet for CWE-${c.id} (content/lessons/${folderOf.get(c.id)}/${l.id}.md)`);
 }
 languages.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
 
