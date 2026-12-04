@@ -20,7 +20,7 @@ Depends on the interpreter: reading or writing files, tampering with data, or ru
 Q: `subprocess.run(["git", "clone", repo_url])` with `repo_url = "--upload-pack=touch /tmp/pwned"`. Vulnerable?
 - [x] Yes — argument injection: the value is parsed as an option
 - [ ] No — no shell is involved
-> Avoiding the shell stops shell metacharacters, but `git` still parses its own options and will run whatever "upload-pack" program you name. Validate the URL and put `--` before it.
+> Avoiding the shell stops shell metacharacters, but `git` still parses its own options, and `--upload-pack` names a program for git to run. (With nothing else on the command line this exact call fails with "You must specify a repository", but the option runs the program as soon as git also gets a local repository to clone from.) Validate the URL and put `--` before it.
 
 Q: How does CWE-77 relate to CWE-78?
 - [x] CWE-78 (OS command injection) is a specific kind of CWE-77

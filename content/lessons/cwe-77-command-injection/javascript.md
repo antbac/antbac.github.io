@@ -31,7 +31,7 @@ app.post("/import", express.json(), (req, res) => {
 ```
 
 ## Why
-There's no shell, but git parses its own options: `repoUrl = "--upload-pack=touch /tmp/pwned"` makes git run a command. That's argument injection.
+There's no shell, but git parses its own options: `repoUrl = "--upload-pack=touch /tmp/pwned"` is read as an option naming a program for git to run. That's argument injection. In this exact call git then reads `dest` as the repository and stops, because the new empty directory isn't one, but the same option runs the named program as soon as git is given a local repository to clone from. Don't rely on argument order to save you: an option you didn't intend to pass is already the bug.
 
 ## Fix
 Allow-list the value's format and use `--` so git treats it as a positional argument.

@@ -30,7 +30,7 @@ app.MapPost("/import", (ImportRequest req) =>
 ```
 
 ## Why
-`ArgumentList` prevents shell injection, but git still parses options: `--upload-pack=calc.exe` as the "URL" makes git execute a program.
+`ArgumentList` prevents shell injection, but git still parses options: `--upload-pack=calc.exe` as the "URL" is read as an option naming a program for git to execute. In this exact call git then reads `dest` as the repository and stops, because the new empty directory isn't one, but the same option runs the named program as soon as git is given a local repository to clone from. Don't rely on argument order to save you: an option you didn't intend to pass is already the bug.
 
 ## Fix
 Validate the value's format and insert `--` so git treats it strictly as a repository argument.

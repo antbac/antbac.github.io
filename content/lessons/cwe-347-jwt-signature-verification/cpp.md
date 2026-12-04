@@ -34,7 +34,7 @@ bool verify(const Jwt &t) {
 ```
 
 ## Why
-For an algorithm it doesn't recognize, `expected_signature` returns an empty string instead of failing. The attacker sends a header with `"alg": "none"` (or `"foo"`) and an empty signature part. Two empty strings compare equal, so the forged payload is accepted. This is exactly the bug found in the HarbourJwt library in 2026 (CVE-2026-23993). The constant-time comparison is correct but doesn't help, because it is comparing the wrong things.
+For an algorithm it doesn't recognize, `expected_signature` returns an empty string instead of failing. The attacker sends a header with `"alg": "none"` (or `"foo"`) and an empty signature part. Two empty strings compare equal, so the forged payload is accepted. This is the same bug that was found in HarbourJwt, a JWT library for the Harbour language, in 2026 (CVE-2026-23993). The constant-time comparison is correct but doesn't help, because it is comparing the wrong things.
 
 ## Fix
 The verifier accepts only the algorithm the service actually issues and fails closed on anything else, including a signature of the wrong length. No branch can produce an "empty but valid" expected value. A library such as jwt-cpp does this and also checks `exp`, `iss` and `aud`.

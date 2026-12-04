@@ -28,7 +28,7 @@ public void importRepo(@RequestBody ImportRequest req) throws Exception {
 ```
 
 ## Why
-No shell is used, but `repoUrl = "--upload-pack=touch /tmp/pwned"` is interpreted by git as an option that runs a command — argument injection.
+No shell is used, but `repoUrl = "--upload-pack=touch /tmp/pwned"` is interpreted by git as an option naming a program to run — argument injection. In this exact call git then reads `dest` as the repository and stops, because the new empty directory isn't one, but the same option runs the named program as soon as git is given a local repository to clone from. Don't rely on argument order to save you: an option you didn't intend to pass is already the bug.
 
 ## Fix
 Validate input against a strict pattern and place `--` before positional arguments.

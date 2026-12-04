@@ -34,7 +34,7 @@ def import_repo():
 ```
 
 ## Why
-No shell is involved, yet `repo_url = "--upload-pack=touch /tmp/pwned"` is parsed by git as an *option*, which makes git run a command. That's argument injection — a form of CWE-77.
+No shell is involved, yet `repo_url = "--upload-pack=touch /tmp/pwned"` is parsed by git as an *option*, naming a program for git to run in place of `git-upload-pack`. That's argument injection — a form of CWE-77. In this exact call git then reads `dest` as the repository and stops, because the new empty directory isn't one, but the same option runs the named program as soon as git is given a local repository to clone from. Don't rely on argument order to save you: an option you didn't intend to pass is already the bug.
 
 ## Fix
 Validate the value against a strict format (https URL on an allowed host) and put `--` before user data so git treats it as a positional argument.
