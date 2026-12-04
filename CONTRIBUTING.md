@@ -23,9 +23,11 @@ Every lesson file starts with the same `# CWE-<id>` heading as its folder, so se
    node scripts/build.mjs
    ```
 
-   It fails with the file and the reason if something is malformed, warns about gaps (such as a CWE with no example in some language), and regenerates `assets/data/content.js`.
+   It fails with the file and the reason if something is malformed, warns about gaps (such as a CWE with no example in some language — add `--verbose` to list each missing file), and regenerates `assets/data/content.js`. When you add a lesson or example, also update the "N lessons, M interactive exercises" totals in `README.md`; the build warns when they don't match.
 3. Preview: `python3 -m http.server 8000`, then open <http://localhost:8000/#/cwe/89/python> (any `#/cwe/<id>/<lang>`). Try *Spot the bug*, the quiz and, where present, the payload lab.
 4. Commit the Markdown **and** the regenerated `assets/data/content.js` together. CI runs `node scripts/build.mjs --check`, which fails if they don't match. Never edit `content.js` by hand.
+
+Text sections (Summary, Impact, Prevention bullets, quiz text, Why, Fix, `memoryNote`) support a small subset of Markdown, rendered by `inline()` in `assets/js/app.js`: `` `inline code` ``, `**bold**`, `*italic*`, `[text](https://…)` links, and a blank line to start a new paragraph. Nothing else (no lists inside paragraphs, no relative links, no HTML). The build rejects an unclosed `` ` `` or `**` within a paragraph and links that aren't absolute `http(s)` URLs, since those would show up literally on the site. `context` is shown as plain text.
 
 HTML comments (`<!-- ... -->`) are stripped before parsing, so you can leave notes for other contributors anywhere in the Markdown (several lessons keep their sources in a comment at the top of `lesson.md`).
 

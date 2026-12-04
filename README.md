@@ -21,9 +21,10 @@ The site is static: `index.html` loads plain scripts from `assets/`, routing is 
 ```bash
 node scripts/build.mjs           # validate content/ and regenerate assets/data/content.js
 node scripts/build.mjs --check   # validate only; fails if content.js is stale or hand-edited
+node scripts/build.mjs --verbose # either mode: list every missing example file, not one line per language
 ```
 
-Any current Node.js works (CI uses Node 22); there is nothing to install. The build fails with a file name and a reason when content is malformed (missing fields or sections, typos in field names or headings, unknown `playground`/`applicability` values, duplicate CWEs or lesson order, misnamed lesson folders or files, unmarked vulnerable lines, wrong or malformed `>>>`/`+++` markers, extra text next to a code block, malformed prevention bullets or quiz lines, more than one correct quiz answer, unclosed code fences) and warns about gaps such as missing examples. Rebuilding unchanged content leaves `content.js` byte-for-byte identical; its `generated` date only moves when the content does.
+Any current Node.js works (CI uses Node 22); there is nothing to install. The build fails with a file name and a reason when content is malformed (missing fields or sections, typos in field names or headings, unknown `playground`/`applicability` values, duplicate CWEs or lesson order, misnamed lesson folders or files, unmarked vulnerable lines, wrong or malformed `>>>`/`+++` markers, extra text next to a code block, malformed prevention bullets or quiz lines, more than one correct quiz answer, unclosed code fences, unbalanced `` ` `` or `**` and non-http(s) links in lesson text) and warns about gaps such as missing examples (one summary line per language) or a README total that no longer matches the content. Rebuilding unchanged content leaves `content.js` byte-for-byte identical; its `generated` date only moves when the content does.
 
 **Generated vs. hand-written:** `assets/data/content.js` is the only generated file. It is committed (so the site also works when served straight from the branch), but never edit it by hand: change `content/` and rebuild.
 

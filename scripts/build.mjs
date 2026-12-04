@@ -4,6 +4,7 @@
 //
 //   node scripts/build.mjs           validate content and (re)write assets/data/content.js
 //   node scripts/build.mjs --check   validate only; fail if content.js is out of date (used in CI)
+//   add --verbose to list every missing example file instead of one summary line per language
 //
 //   content/languages/<lang>.md                 -> one language (front matter only)
 //   content/lessons/cwe-<id>-<slug>/lesson.md   -> weakness text + quiz ("# CWE-<id>" section)
@@ -158,6 +159,22 @@ function checkNumber(file, what, key, value, { integer = false } = {}) {
   if (!Number.isFinite(n) || (integer && !Number.isInteger(n))) err(file, `${what}: "${key}" must be a${integer ? "n integer" : " number"}, got "${value}"`);
 }
 
+// Prose fields are rendered by the tiny inline-Markdown renderer in assets/js/app.js
+// (`code`, **bold**, *italic*, [text](https://...), blank line = new paragraph).
+// Catch markup that renderer would show literally instead of formatting.
+function checkInline(file, where, text) {
+  if (!text) return;
+  for (const para of text.split(/\n{2,}/)) {
+    const snippet = para.replace(/\s+/g, " ").trim().slice(0, 60);
+    if ((para.match(/`/g) || []).length % 2) err(file, `${where}: unbalanced \` (inline code must open and close in the same paragraph): ${snippet}`);
+    const prose = para.replace(/`[^`]*`/g, "");
+    if ((prose.match(/\*\*/g) || []).length % 2) err(file, `${where}: unbalanced ** (bold must open and close in the same paragraph): ${snippet}`);
+    for (const m of prose.matchAll(/\[[^\]]+\]\(([^)]*)\)/g)) {
+      if (!/^https?:[^\s]+$/.test(m[1])) err(file, `${where}: links must be absolute http(s) URLs without spaces, got "${m[1]}"`);
+    }
+  }
+}
+
 function parseBullets(text, file, what) {
   const lines = text.split("\n").filter((l) => l.trim());
   for (const l of lines) {
@@ -186,6 +203,9 @@ function parseQuiz(text, file, id) {
     }
   }
   for (const item of questions) {
+    checkInline(file, `CWE-${id} quiz question`, item.q);
+    item.options.forEach((o) => checkInline(file, `CWE-${id} quiz option`, o));
+    checkInline(file, `CWE-${id} quiz explanation`, item.explain);
     if (!item.explain) warn(`CWE-${id} quiz "${item.q}" has no "> " explanation`);
     if (item.answer < 0) err(file, `CWE-${id} quiz "${item.q}" has no correct answer marked`);
     if (item.options.length < 2) err(file, `CWE-${id} quiz "${item.q}" needs at least 2 options`);
@@ -212,6 +232,7 @@ for (const entry of fs.readdirSync(langDir).sort()) {
   if (meta.id === "lesson") err(file, `"lesson" is reserved (lesson.md holds the weakness text)`);
   if (body.trim()) err(file, `only front matter belongs here; examples go in content/lessons/<lesson>/${meta.id}.md`);
   checkNumber(file, "front matter", "order", meta.order);
+  checkInline(file, "memoryNote", meta.memoryNote);
   if (languages.some((l) => l.id === meta.id)) err(file, `duplicate language id "${meta.id}"`);
   if (HIGHLIGHT_LANGS && !HIGHLIGHT_LANGS.has(meta.id)) {
     warn(`${meta.id}: no keyword list in assets/js/highlight.js; code is shown without keyword highlighting`);
@@ -255,6 +276,10 @@ function buildCwe(s, file) {
   if (s.meta.category && HINT_CATEGORIES && !HINT_CATEGORIES.has(s.meta.category)) {
     warn(`${what}: category "${s.meta.category}" has no hint in HINTS (assets/js/app.js); a generic hint is shown`);
   }
+  checkInline(file, `${what} Summary`, s.subs.summary);
+  checkInline(file, `${what} Impact`, s.subs.impact);
+  const prevention = parseBullets(s.subs.prevention || "", file, what);
+  prevention.forEach((p) => checkInline(file, `${what} Prevention`, p));
   return {
     id: s.id,
     order: Number(s.meta.order),
@@ -264,7 +289,7 @@ function buildCwe(s, file) {
     playground: s.meta.playground || null,
     summary: s.subs.summary || "",
     impact: s.subs.impact || "",
-    prevention: parseBullets(s.subs.prevention || "", file, what),
+    prevention,
     quiz: parseQuiz(s.subs.quiz || "", file, s.id),
   };
 }
@@ -281,6 +306,8 @@ function buildExample(s, src) {
   if (!secure.marked.length) warn(`${path.relative(ROOT, src)}: secure code has no "+++ " highlighted lines`);
   if (!s.subs.why) err(src, `CWE-${s.id}: missing "## Why"`);
   if (!s.subs.fix) err(src, `CWE-${s.id}: missing "## Fix"`);
+  checkInline(src, `CWE-${s.id} Why`, s.subs.why);
+  checkInline(src, `CWE-${s.id} Fix`, s.subs.fix);
   return {
     applicability: s.meta.applicability || "native",
     context: s.meta.context || "",
@@ -324,8 +351,14 @@ for (const c of cwes) {
   if (orders.has(c.order)) err(path.join(lessonsDir, folderOf.get(c.id)), `CWE-${c.id} and CWE-${orders.get(c.order)} share order ${c.order}`);
   orders.set(c.order, c.id);
 }
+// Missing examples are expected while a language is being filled in, so list them
+// as one line per language (or one per file with --verbose) to keep other warnings visible.
+const VERBOSE = process.argv.includes("--verbose");
 for (const l of languages) {
-  for (const c of cwes) if (!l.examples[c.id]) warn(`${l.id}: no example yet for CWE-${c.id} (content/lessons/${folderOf.get(c.id)}/${l.id}.md)`);
+  const missing = cwes.filter((c) => !l.examples[c.id]);
+  if (!missing.length) continue;
+  if (VERBOSE) for (const c of missing) warn(`${l.id}: no example yet for CWE-${c.id} (content/lessons/${folderOf.get(c.id)}/${l.id}.md)`);
+  else warn(`${l.id}: no example yet for ${missing.length} of ${cwes.length} lessons (${missing.map((c) => `CWE-${c.id}`).join(", ")}); add content/lessons/<lesson>/${l.id}.md, or run with --verbose for the paths`);
 }
 languages.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
 
@@ -351,6 +384,13 @@ const output = prevDate && render(prevDate) === previous ? previous : render(tod
 const total = languages.reduce((n, l) => n + Object.keys(l.examples).length, 0);
 const summary = `${cwes.length} weaknesses, ${languages.length} languages, ${total} examples`;
 const rel = path.relative(ROOT, OUT);
+
+// README.md quotes the totals ("28 lessons, 145 interactive exercises"); flag it when they drift.
+const readme = fs.existsSync(path.join(ROOT, "README.md")) ? fs.readFileSync(path.join(ROOT, "README.md"), "utf8") : "";
+const stats = readme.match(/(\d+) lessons, (\d+) interactive exercises/);
+if (stats && (Number(stats[1]) !== cwes.length || Number(stats[2]) !== total)) {
+  console.warn(`warning: README.md says "${stats[0]}" but the content has ${cwes.length} lessons, ${total} interactive exercises; update the Topics line`);
+}
 
 if (CHECK) {
   if (output !== previous) {
