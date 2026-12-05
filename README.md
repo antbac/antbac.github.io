@@ -24,7 +24,14 @@ node scripts/build.mjs --check   # validate only; fails if content.js is stale o
 node scripts/build.mjs --verbose # either mode: list every missing example file, not one line per language
 ```
 
-Any current Node.js works (CI uses Node 22); there is nothing to install. The build fails with a file name and a reason when content is malformed (missing fields or sections, typos in field names or headings, unknown `playground`/`applicability` values, duplicate CWEs or lesson order, misnamed lesson folders or files, unmarked vulnerable lines, wrong or malformed `>>>`/`+++` markers, extra text next to a code block, malformed prevention bullets or quiz lines, more than one correct quiz answer, unclosed code fences, unbalanced `` ` `` or `**` and non-http(s) links in lesson text) and warns about gaps such as missing examples (one summary line per language) or a README total that no longer matches the content. Rebuilding unchanged content leaves `content.js` byte-for-byte identical; its `generated` date only moves when the content does.
+Any current Node.js works (CI uses Node 22); there is nothing to install. The build fails with a file name and a reason when content is malformed (a missing or misspelled field or heading, a wrong `>>>`/`+++` marker, a broken quiz line, Markdown the site would show literally, and so on; [CONTRIBUTING.md](CONTRIBUTING.md) lists the rules), and warns about gaps such as missing examples or a README/`index.html` language list or lesson total that no longer matches the content. Rebuilding unchanged content leaves `content.js` byte-for-byte identical; its `generated` date only moves when the content does.
+
+An optional render smoke test opens every page and every lesson in a headless browser and fails on page errors or lessons that don't render. It is the only part that needs a dependency (Playwright), so it isn't run in CI:
+
+```bash
+npm install --no-save playwright && npx playwright install chromium   # once
+node scripts/smoke.mjs
+```
 
 **Generated vs. hand-written:** `assets/data/content.js` is the only generated file. It is committed (so the site also works when served straight from the branch), but never edit it by hand: change `content/` and rebuild.
 
@@ -56,6 +63,7 @@ content/lessons/cwe-<id>-<slug>/ one folder per weakness, e.g. cwe-89-sql-inject
   lesson.md                      metadata, summary, impact, prevention, quiz
   <lang>.md                      the code example for one language (python.md, java.md, …)
 scripts/build.mjs                content/ → assets/data/content.js, with validation
+scripts/smoke.mjs                optional headless-browser check that every page renders
 .github/workflows/pages.yml      build + deploy to GitHub Pages
 .github/workflows/check.yml      content validation for pushes and pull requests
 ```

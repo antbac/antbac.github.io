@@ -130,8 +130,11 @@ function extractCode(text, marker, file, where) {
       err(file, `${where}: marker needs a space after it: ${raw.slice(0, 40)}`);
     }
     if (raw.startsWith(marker + " ") || raw === marker) {
+      const line = raw.slice(marker.length + 1);
+      // A marked blank line can't be meaningfully picked in "Spot the bug" or highlighted.
+      if (!line.trim()) err(file, `${where}: "${marker}" marks an empty line (line ${lines.length + 1}); mark only lines with code`);
       marked.push(lines.length + 1);
-      lines.push(raw.slice(marker.length + 1));
+      lines.push(line);
     } else {
       lines.push(raw);
     }
@@ -390,6 +393,18 @@ const readme = fs.existsSync(path.join(ROOT, "README.md")) ? fs.readFileSync(pat
 const stats = readme.match(/(\d+) lessons, (\d+) interactive exercises/);
 if (stats && (Number(stats[1]) !== cwes.length || Number(stats[2]) !== total)) {
   console.warn(`warning: README.md says "${stats[0]}" but the content has ${cwes.length} lessons, ${total} interactive exercises; update the Topics line`);
+}
+
+// The language list is also spelled out by hand in README.md ("**Languages:** ...") and in the
+// <meta name="description"> of index.html; flag a language that is missing from either.
+const descr = fs.existsSync(path.join(ROOT, "index.html"))
+  ? (fs.readFileSync(path.join(ROOT, "index.html"), "utf8").match(/<meta name="description" content="([^"]*)"/) || [])[1] : undefined;
+const langLine = (readme.match(/^\*\*Languages:\*\*(.*)$/m) || [])[1];
+for (const [where, text] of [["README.md \"**Languages:**\" line", langLine], ["index.html meta description", descr]]) {
+  if (text === undefined) continue;
+  const squash = (t) => t.replace(/\s+/g, ""); // "C / C++" and "C/C++" are the same name
+  const missing = languages.filter((l) => !squash(text).includes(squash(l.name))).map((l) => l.name);
+  if (missing.length) console.warn(`warning: ${where} does not mention ${missing.join(", ")}; add it there too`);
 }
 
 if (CHECK) {

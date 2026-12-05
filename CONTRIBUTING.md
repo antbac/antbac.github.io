@@ -24,7 +24,7 @@ Every lesson file starts with the same `# CWE-<id>` heading as its folder, so se
    ```
 
    It fails with the file and the reason if something is malformed, warns about gaps (such as a CWE with no example in some language — add `--verbose` to list each missing file), and regenerates `assets/data/content.js`. When you add a lesson or example, also update the "N lessons, M interactive exercises" totals in `README.md`; the build warns when they don't match.
-3. Preview: `python3 -m http.server 8000`, then open <http://localhost:8000/#/cwe/89/python> (any `#/cwe/<id>/<lang>`). Try *Spot the bug*, the quiz and, where present, the payload lab.
+3. Preview: `python3 -m http.server 8000`, then open <http://localhost:8000/#/cwe/89/python> (any `#/cwe/<id>/<lang>`). Try *Spot the bug*, the quiz and, where present, the payload lab. Optionally run `node scripts/smoke.mjs`, which loads every lesson in every language in a headless browser and reports page errors (needs Playwright once: `npm install --no-save playwright && npx playwright install chromium`).
 4. Commit the Markdown **and** the regenerated `assets/data/content.js` together. CI runs `node scripts/build.mjs --check`, which fails if they don't match. Never edit `content.js` by hand.
 
 Text sections (Summary, Impact, Prevention bullets, quiz text, Why, Fix, `memoryNote`) support a small subset of Markdown, rendered by `inline()` in `assets/js/app.js`: `` `inline code` ``, `**bold**`, `*italic*`, `[text](https://…)` links, and a blank line to start a new paragraph. Nothing else (no lists inside paragraphs, no relative links, no HTML). The build rejects an unclosed `` ` `` or `**` within a paragraph and links that aren't absolute `http(s)` URLs, since those would show up literally on the site. `context` is shown as plain text.
@@ -71,6 +71,7 @@ Rules:
 
 - Prefix vulnerable lines with `>>> ` (these are the "correct answers" in *Spot the bug*).
 - Prefix fixed lines with `+++ ` to highlight them.
+- Mark only lines that contain code; a marker on an empty line is rejected.
 - The marker is followed by one space, then the line as written. Use `>>> ` only in *Vulnerable* and `+++ ` only in *Secure*; the build rejects a marker in the wrong block or without its space.
 - *Vulnerable* and *Secure* contain only the one code block. Put explanations in *Why* and *Fix*.
 - The text after the opening ```` ``` ```` is for editors only; highlighting uses the language `id`. The highlighter knows `python`, `javascript`, `java`, `csharp`, `cpp`, `go`; add a keyword list for a new language in `assets/js/highlight.js` (the build warns if it is missing).
@@ -87,6 +88,12 @@ Allowed headings in an example: `## Vulnerable`, `## Secure`, `## Why`, `## Fix`
 ## Add a new language
 
 Create `content/languages/<id>.md` containing only front matter (the file name must match `id`), then add `<id>.md` examples to the lesson folders. The build warns about every lesson that has no example yet.
+
+The site picks the new language up from the content automatically (picker, tabs, progress table, About page). Three places outside `content/` name the languages by hand; the build warns when one is missing:
+
+- a keyword list in `KW` in `assets/js/highlight.js`, for syntax highlighting;
+- the `**Languages:**` line in `README.md`;
+- `<meta name="description">` in `index.html`.
 
 ```markdown
 ---
