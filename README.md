@@ -3,7 +3,7 @@
 Interactive lessons that teach developers a wide variety of application security concepts by having them **spot and fix** real vulnerable code in the language they actually write.
 
 **Languages:** Python · JavaScript · Java · C# · C/C++ · Go (injection lessons so far)  
-**Topics:** injection, cross-site scripting, access control and authentication, request forgery, unsafe file and data handling, mass assignment, token verification, memory safety, resource exhaustion and secrets management: 28 lessons, 145 interactive exercises
+**Topics:** injection, cross-site scripting, access control and authentication, request forgery, unsafe file and data handling (including XML external entities), mass assignment, token verification, memory safety, resource exhaustion and secrets management: 29 lessons, 150 interactive exercises
 
 ## Features
 
