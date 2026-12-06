@@ -34,7 +34,7 @@ func newBillingClient() (*http.Client, error) {
 ```
 
 ## Why
-`InsecureSkipVerify: true` skips both the chain and the hostname check. Go's documentation warns that TLS is then open to man-in-the-middle attacks, and it is one of the most common findings from CodeQL's and gosec's TLS rules.
+`InsecureSkipVerify: true` skips both the chain and the hostname check. Go's documentation warns that TLS is then open to man-in-the-middle attacks, and both CodeQL (`go/disabled-certificate-check`) and gosec (rule G402) flag it.
 
 ## Fix
 Load the internal CA into a `CertPool` and set it as `RootCAs`. The client verifies the chain against that CA and checks the hostname, and fails loudly if the PEM file is empty instead of silently trusting nothing.

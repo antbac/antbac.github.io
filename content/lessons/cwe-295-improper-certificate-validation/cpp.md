@@ -38,7 +38,7 @@ CURLcode charge(const char *json_body, struct curl_slist *headers, struct buffer
 ```
 
 ## Why
-`CURLOPT_SSL_VERIFYPEER 0` accepts any certificate chain and `CURLOPT_SSL_VERIFYHOST 0` skips the name check, so the bearer token goes to whoever answers the connection. The 2012 study of non-browser TLS code found exactly these options misused in payment SDKs.
+`CURLOPT_SSL_VERIFYPEER 0` accepts any certificate chain and `CURLOPT_SSL_VERIFYHOST 0` skips the name check, so the bearer token goes to whoever answers the connection. The 2012 study of non-browser TLS code found these options misused in payment SDKs: Amazon's and PayPal's PHP libraries set `CURLOPT_SSL_VERIFYHOST` to `true` (1), which the libcurl of the time treated as "the certificate has some name" rather than "the name matches".
 
 ## Fix
 Point `CURLOPT_CAINFO` at the internal CA and keep both checks on (`1L` and `2L` are libcurl's defaults; setting them explicitly documents intent and survives copy-paste). libcurl then rejects certificates that aren't from your CA or don't match the hostname.
