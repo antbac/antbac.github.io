@@ -36,9 +36,20 @@ HTML comments (`<!-- ... -->`) are stripped before parsing, so you can leave not
 - Weakness text and quiz: `content/lessons/cwe-<id>-<slug>/lesson.md`.
 - Code example for one language: `content/lessons/cwe-<id>-<slug>/<lang>.md`.
 
+## Start from a template
+
+`scripts/new-lesson.mjs` creates the files with every field and heading in place, so you don't have to copy the formats below by hand:
+
+```bash
+node scripts/new-lesson.mjs 601 open-redirect   # new lesson folder: lesson.md + an example file per language
+node scripts/new-lesson.mjs 89 go               # add go.md (or any listed languages) to the existing CWE-89 folder
+```
+
+It fills in the next free `order`, lists the existing categories in a comment, and never overwrites a file. The templates are deliberately incomplete: `node scripts/build.mjs` fails and lists each field, section and code block that still needs writing, so an unfinished lesson can't be shipped by accident. Delete the example files for languages you aren't writing yet; a missing example is only a warning.
+
 ## Add a code example
 
-Create `content/lessons/cwe-<id>-<slug>/<lang>.md`, where `<lang>` is a language id from `content/languages/`:
+Create `content/lessons/cwe-<id>-<slug>/<lang>.md` (or run `node scripts/new-lesson.mjs <id> <lang>`), where `<lang>` is a language id from `content/languages/`:
 
 ````markdown
 # CWE-89
@@ -80,7 +91,7 @@ Example section fields (lines directly under `# CWE-<id>`):
 
 | Field | Meaning |
 |---|---|
-| `applicability` | `native` (default) or `limited` — the runtime prevents the classic form |
+| `applicability` | `native` (default) or `limited` — the runtime prevents the classic form; shows the language's `memoryNote`, which must then exist |
 | `context` | Short note on the setting, e.g. the framework used |
 
 Allowed headings in an example: `## Vulnerable`, `## Secure`, `## Why`, `## Fix` — all four are required.
@@ -115,11 +126,11 @@ Front matter fields (all on one line each):
 | `ext` | no | File extension (defaults to `id`); included in the data, not currently displayed |
 | `order` | no | Position in the language picker (number, default 99) |
 | `frameworks` | no | Frameworks the examples use; included in the data, not currently displayed |
-| `memoryNote` | no | Shown on examples marked `applicability: limited` |
+| `memoryNote` | no | Shown on examples marked `applicability: limited`; required once the language has such an example |
 
 ## Add a new weakness
 
-Create a folder `content/lessons/cwe-<id>-<slug>/` (lowercase, e.g. `cwe-89-sql-injection`) with a `lesson.md` that starts with `# CWE-<id>`, then add an example for every language (see "Add a code example").
+Run `node scripts/new-lesson.mjs <id> <slug>`, or create a folder `content/lessons/cwe-<id>-<slug>/` (lowercase, e.g. `cwe-89-sql-injection`) by hand with a `lesson.md` that starts with `# CWE-<id>`, then add an example for every language (see "Add a code example").
 
 ```markdown
 # CWE-89

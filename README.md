@@ -63,6 +63,7 @@ content/lessons/cwe-<id>-<slug>/ one folder per weakness, e.g. cwe-89-sql-inject
   lesson.md                      metadata, summary, impact, prevention, quiz
   <lang>.md                      the code example for one language (python.md, java.md, …)
 scripts/build.mjs                content/ → assets/data/content.js, with validation
+scripts/new-lesson.mjs           creates template files for a new lesson or code example
 scripts/smoke.mjs                optional headless-browser check that every page renders
 .github/workflows/pages.yml      build + deploy to GitHub Pages
 .github/workflows/check.yml      content validation for pushes and pull requests
@@ -70,7 +71,7 @@ scripts/smoke.mjs                optional headless-browser check that every page
 
 ## Adding content
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). In short: everything about one weakness lives in its folder under `content/lessons/`; edit the Markdown there, run `node scripts/build.mjs`, preview locally, and commit both the Markdown and the regenerated `assets/data/content.js`.
+See [CONTRIBUTING.md](CONTRIBUTING.md). In short: everything about one weakness lives in its folder under `content/lessons/` (`node scripts/new-lesson.mjs <cwe-id> <slug>` creates one from a template); edit the Markdown there, run `node scripts/build.mjs`, preview locally, and commit both the Markdown and the regenerated `assets/data/content.js`.
 
 ## Disclaimer
 

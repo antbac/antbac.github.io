@@ -344,6 +344,10 @@ for (const dirName of fs.readdirSync(lessonsDir).sort()) {
     if (!lang) { err(file, `unexpected file; examples are named after a language in content/languages/ (${[...langById.keys()].join(", ")})`); continue; }
     const ex = parseOne(file, id);
     const built = ex && buildExample(ex, file);
+    // "limited" examples show the language's memoryNote; without one the box would be empty.
+    if (built && built.applicability === "limited" && !lang.memoryNote) {
+      err(file, `CWE-${id}: applicability is "limited" but content/languages/${lang.id}.md has no memoryNote to show`);
+    }
     if (built) lang.examples[id] = built;
   }
 }
