@@ -22,7 +22,8 @@ void send_status(int fd) {
 ## Secure
 ```c
 void send_status(int fd) {
-+++     struct status_reply r = {0};      /* zero every byte, including padding */
+    struct status_reply r;
++++     memset(&r, 0, sizeof r);          /* zero every byte, including padding */
     r.code = 0;
     r.uptime = get_uptime();
     snprintf(r.version, sizeof r.version, "%s", "1.4");
@@ -32,7 +33,7 @@ void send_status(int fd) {
 ```
 
 ## Why
-Padding bytes and the unused tail of `version` contain whatever was on the stack before — pointers (defeating ASLR), fragments of keys or other users' data. Kernel info leaks are often exactly this.
+`send` copies all `sizeof r` bytes, not just the fields you set. The padding after `code` and the unused tail of `version` still hold whatever was on the stack before: pointers (which help defeat ASLR), fragments of keys, or another user's data. Many Linux kernel info leaks were exactly this.
 
 ## Fix
-Zero-initialize structures before filling them, or serialize explicit fields instead of sending raw memory.
+`memset` the whole structure before filling it in. Don't rely on `= {0}`: C only guarantees that the *members* are zeroed, and compilers may leave the padding bytes as they were. Better still, serialize each field explicitly instead of sending raw memory.
