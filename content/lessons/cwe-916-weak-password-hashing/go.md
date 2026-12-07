@@ -30,7 +30,7 @@ func checkPassword(stored, password string) bool {
 ```
 
 ## Why
-SHA-512 is just as fast as SHA-256 for crackers, and one fixed "salt" for the whole application is no salt at all: equal passwords still collide and the attacker builds one table for everyone. Being in the source, the constant also leaks with the code.
+SHA-512 is only about three times slower than SHA-256 on a GPU, still billions of guesses per second, and one fixed "salt" for the whole application is no salt at all: equal passwords still collide and the attacker builds one table for everyone. Being in the source, the constant also leaks with the code.
 
 ## Fix
 `bcrypt.GenerateFromPassword` creates a random salt per password and stores the cost (12 here) in the hash; `CompareHashAndPassword` checks in constant time. Use `bcrypt.Cost` to find hashes made with an older, lower cost and re-hash them at login.

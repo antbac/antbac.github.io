@@ -25,7 +25,7 @@ public static string HashPassword(string password)
 ```
 
 ## Why
-The algorithm is right but the work factor isn't. 1,000 iterations of PBKDF2-HMAC-SHA1 is the decades-old default of the `Rfc2898DeriveBytes` constructor, and today it is only about 1,000 times slower than plain SHA-1, which modern crackers barely notice.
+The algorithm is right but the work factor isn't. 1,000 iterations of PBKDF2-HMAC-SHA1 is the decades-old default of the `Rfc2898DeriveBytes` constructor, and each guess costs only about 2,000 SHA-1 computations (every iteration is an HMAC, which is two SHA-1 calls), which modern crackers barely notice. OWASP asks for 600,000 iterations of the stronger HMAC-SHA256.
 
 ## Fix
 Use PBKDF2-HMAC-SHA256 with 600,000 iterations and store the iteration count in the hash, so you can raise it later and re-hash at login. Verify with `CryptographicOperations.FixedTimeEquals`. In ASP.NET Core Identity, `PasswordHasher<TUser>` does all of this; raise its `IterationCount` option.
