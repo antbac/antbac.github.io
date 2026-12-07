@@ -20,7 +20,7 @@
     "Files & Data": "Find where untrusted data decides a file, a type, or what gets constructed.",
     "Credentials & Secrets": "Look for a password, key or token that lives in the code itself. Who else can read this file, this repo, or this binary?",
     "Info & Resources": "What gets sent back to the client — or how much does the server do — that nobody bounded?",
-    "Cryptography": "Find the check the crypto depends on (certificate, hostname, signature, key). Is it really enforced, or switched off \"just for now\"?",
+    "Cryptography": "Find the check the crypto depends on (certificate, hostname, signature, key), or the primitive doing the work. Is it really enforced, and strong enough for this job, or switched off \"just for now\"?",
   };
 
   // ---------- storage (wrapped: storage can be unavailable) ----------
