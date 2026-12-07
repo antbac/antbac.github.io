@@ -12,16 +12,8 @@
   const LANG_BY_ID = Object.fromEntries(C.languages.map((l) => [l.id, l]));
   const CATEGORIES = [...new Set(C.cwes.map((c) => c.category))];
 
-  const HINTS = {
-    "Injection": "Follow the user input. Where does it get glued into something another interpreter parses (HTML, SQL, a shell, code)?",
-    "Access Control": "Ask: who is allowed to do this? Now find where the code checks that — or trusts something it shouldn't.",
-    "Memory Safety": "Look for a write, read, copy or free whose size, index or lifetime isn't proven safe.",
-    "Web & Requests": "Think about what an attacker's website or URL could make this server or browser do on their behalf.",
-    "Files & Data": "Find where untrusted data decides a file, a type, or what gets constructed.",
-    "Credentials & Secrets": "Look for a password, key or token that lives in the code itself. Who else can read this file, this repo, or this binary?",
-    "Info & Resources": "What gets sent back to the client — or how much does the server do — that nobody bounded?",
-    "Cryptography": "Find the check the crypto depends on (certificate, hostname, signature, key), or the primitive doing the work. Is it really enforced, and strong enough for this job, or switched off \"just for now\"?",
-  };
+  // Category name -> hint text shown by "Hint" in Spot the bug (from content/categories.md).
+  const HINTS = Object.fromEntries(C.categories.map((c) => [c.name, c.hint]));
 
   // ---------- storage (wrapped: storage can be unavailable) ----------
   const store = {

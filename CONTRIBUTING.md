@@ -7,6 +7,7 @@ All lesson content is plain Markdown in `content/`; the site reads it from the g
 ```
 content/
   languages/<lang>.md               one per language: front matter only (see "Add a new language")
+  categories.md                     the lesson categories and their hints (see "Categories")
   lessons/cwe-<id>-<slug>/          one folder per weakness, e.g. lessons/cwe-89-sql-injection/
     lesson.md                       weakness text: metadata, Summary, Impact, Prevention, Quiz
     python.md, javascript.md, …     the code example for each language, named after its language id
@@ -160,7 +161,7 @@ Metadata lines directly under the heading:
 | `order` | yes | Integer position of the lesson in the course; unique |
 | `name` | yes | Official CWE name |
 | `short` | yes | Short title used on cards and tabs |
-| `category` | yes | Groups cards in the filter. Reuse an existing one; a new category also needs a hint in `HINTS` in `assets/js/app.js` (the build warns otherwise) |
+| `category` | yes | Groups cards in the filter. Must be a category from `content/categories.md` (see "Categories"); the build rejects any other value |
 | `playground` | no | Payload lab id: `sqli`, `xss`, `path`, `cmd` or `ssrf` (see `window.SCAPlaygrounds` in `assets/js/playgrounds.js`) |
 
 Then the sections `## Summary`, `## Impact`, `## Prevention` (a `- ` bullet list, one line per bullet) and `## Quiz`, all required.
@@ -177,6 +178,17 @@ Q: Question text?
 ```
 
 Each question needs at least two options and exactly one `[x]`. Every non-blank line in the quiz must start with `Q:`, `- [ ] `, `- [x] ` or `>`; the build rejects anything else (such as `-[ ]` or `* [ ]`) and warns about a question without an explanation.
+
+## Categories
+
+`content/categories.md` lists every category as a `## <name>` heading, followed by the hint shown when a learner presses *Hint* in *Spot the bug*:
+
+```markdown
+## Injection
+Follow the user input. Where does it get glued into something another interpreter parses (HTML, SQL, a shell, code)?
+```
+
+Hints are plain text (Markdown would be shown literally, so the build rejects it). To add a category, add a heading and hint here, then use the exact name in `category:`. The build fails on a lesson whose category isn't listed and warns about a listed category no lesson uses. The order of the filter chips on the home page follows the lesson `order`, not this file.
 
 ## Quality bar
 

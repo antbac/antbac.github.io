@@ -46,13 +46,16 @@ if (!langs.length) langs = langIds;
 
 const dir = path.join(LESSONS, existing || `cwe-${id}-${slug}`);
 
-// Next free course position, and the categories in use, read from the existing lesson.md files.
+// Next free course position, read from the existing lesson.md files, and the defined categories.
 const lessonFiles = fs.readdirSync(LESSONS)
   .map((d) => path.join(LESSONS, d, "lesson.md"))
   .filter((f) => fs.existsSync(f))
   .map((f) => fs.readFileSync(f, "utf8"));
 const orders = lessonFiles.map((t) => Number((t.match(/^order:\s*(\d+)\s*$/m) || [])[1] || 0));
-const categories = [...new Set(lessonFiles.map((t) => (t.match(/^category:\s*(.+?)\s*$/m) || [])[1]).filter(Boolean))].sort();
+const categoriesFile = path.join(ROOT, "content", "categories.md");
+const categories = fs.existsSync(categoriesFile)
+  ? [...fs.readFileSync(categoriesFile, "utf8").matchAll(/^##\s+(.+?)\s*$/gm)].map((m) => m[1])
+  : [];
 
 const lessonTemplate = `# CWE-${id}
 order: ${Math.max(0, ...orders) + 1}
@@ -63,7 +66,7 @@ category:
   Fill in the fields above and the sections below; CONTRIBUTING.md ("Add a new weakness") explains each one.
   name:     the official CWE name, e.g. Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')
   short:    the short title shown on cards and tabs
-  category: reuse one of: ${categories.join(", ")}
+  category: one of: ${categories.join(", ")} (a new one must be added to content/categories.md)
   Optional: add a "playground:" line for a payload lab (ids are in window.SCAPlaygrounds in assets/js/playgrounds.js).
   order is the lesson's position in the course; the next free number has been filled in.
 -->

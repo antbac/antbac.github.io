@@ -54,11 +54,12 @@ python3 -m http.server 8000
 ```
 index.html                       page shell (loads the scripts below in order)
 assets/css/styles.css            styles
-assets/js/app.js                 routing, exercises, quizzes, progress, category hints (HINTS)
+assets/js/app.js                 routing, exercises, quizzes, progress
 assets/js/highlight.js           tiny syntax highlighter (keyword list per language id)
 assets/js/playgrounds.js         payload labs (simulations), registered in window.SCAPlaygrounds
 assets/data/content.js           GENERATED from content/ — don't edit by hand
 content/languages/<lang>.md      one file per language: front matter only (name, order, notes)
+content/categories.md            the lesson categories and the "Hint" text for each
 content/lessons/cwe-<id>-<slug>/ one folder per weakness, e.g. cwe-89-sql-injection/
   lesson.md                      metadata, summary, impact, prevention, quiz
   <lang>.md                      the code example for one language (python.md, java.md, …)
