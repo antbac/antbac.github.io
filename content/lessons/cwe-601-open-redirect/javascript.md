@@ -33,4 +33,4 @@ app.post("/login", async (req, res) => {
 `res.redirect` sends whatever it is given, so `/login?next=https://evil.example/login` turns your login page into a springboard to a phishing copy of it.
 
 ## Fix
-`safeNext` accepts only a string that is a path on this site. It also rejects the type confusion Express allows (`?next[]=…` arrives as an array), backslashes and control characters, and falls back to `/`.
+`safeNext` accepts only a string that is a path on this site. It also rejects the type confusion Express allows (`?next=a&next=b` arrives as an array), backslashes and control characters, and falls back to `/`.

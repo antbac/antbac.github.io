@@ -13,7 +13,7 @@ CROW_ROUTE(app, "/login").methods(crow::HTTPMethod::POST)
 
     const char* next = req.url_params.get("next");
     crow::response res;
->>>     res.redirect(next ? next : "/");
+>>>     res.moved(next ? next : "/");
     return res;
 });
 ```
@@ -38,7 +38,7 @@ CROW_ROUTE(app, "/login").methods(crow::HTTPMethod::POST)
     app.get_context<Session>(req).set("user", user->name);
 
     crow::response res;
-+++     res.redirect(safe_next(req.url_params.get("next")));
++++     res.moved(safe_next(req.url_params.get("next")));
     return res;
 });
 ```
@@ -47,4 +47,4 @@ CROW_ROUTE(app, "/login").methods(crow::HTTPMethod::POST)
 The `Location` header is copied straight from `?next=`, so a link to your real login page can end on `https://evil.example/login` or `//evil.example`.
 
 ## Fix
-Only paths on this site are accepted: one leading `/`, then no second `/` or `\`, and no control characters. Anything else, including a missing parameter, goes to `/`.
+Only paths on this site are accepted: one leading `/`, then no second `/` or `\`, and no control characters. Anything else, including a missing parameter, goes to `/`. `moved` sends a 302, which browsers follow with a GET; Crow's `redirect` sends a 307, which would re-post the login form, password included, to the destination.
