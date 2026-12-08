@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 // Render smoke test: serves the repository root and opens every page of the site in a
 // headless browser, failing on any page error or on a lesson that doesn't render.
-// Optional — the site and scripts/build.mjs need no dependencies, but this needs Playwright:
+// The site and scripts/build.mjs need no dependencies, but this needs Playwright
+// (CI runs it in .github/workflows/check.yml with a pinned version):
 //
 //   npm install --no-save playwright && npx playwright install chromium   (once)
 //   node scripts/build.mjs && node scripts/smoke.mjs
 //
 // It checks: home, progress and about pages; every lesson in every language that has an
-// example (code lines, marked lines, quiz and payload lab are present); and, on one lesson,
-// that "Show me", the quiz and the pager links work. Nothing is written to the repository.
+// example (code lines, marked lines, quiz and payload lab are present); that solving an
+// exercise, the quiz, the pager links and the progress table work on one lesson; and that the
+// home page category filter, search and language picker, the lesson language tabs, a payload
+// lab preset and the theme toggle respond. Nothing is written to the repository.
 
 import http from "node:http";
 import fs from "node:fs";
@@ -104,6 +107,38 @@ if (!(await page.locator("h1").count())) fail(current, "pager link did not rende
 await visit("#/progress");
 if (!(await page.locator(".m-cell.m-solved").count())) fail(current, "solved exercise not shown in progress");
 
+// Home page navigation: category filter, search, language picker
+await visit("#/");
+const cat = C.categories.find((x) => C.cwes.some((c) => c.category === x.name)).name;
+await page.click(`[data-cat="${cat}"]`);
+const inCat = C.cwes.filter((c) => c.category === cat).length;
+if ((await page.locator(".grid .card").count()) !== inCat) fail(current, `category filter "${cat}" should show ${inCat} cards`);
+await page.click('[data-cat="All"]');
+await page.fill("[data-search]", `cwe-${c0.id}`);
+if (!(await page.locator(`.grid .card[href^="#/cwe/${c0.id}/"]`).count())) fail(current, `search for cwe-${c0.id} did not find it`);
+await page.fill("[data-search]", "");
+const lastLang = C.languages[C.languages.length - 1];
+await page.click(`[data-set-lang="${lastLang.id}"]`);
+if (!(await page.locator(`.grid .card[href$="/${lastLang.id}"]`).count())) fail(current, `language picker did not switch cards to ${lastLang.id}`);
+
+// Lesson page: switching language with the tabs, and the payload lab
+const cLab = C.cwes.find((c) => c.playground);
+const labLangs = C.languages.filter((l) => l.examples[cLab?.id]);
+if (cLab && labLangs.length > 1) {
+  await visit(`#/cwe/${cLab.id}/${labLangs[0].id}`);
+  await page.click(`.lang-tabs a[href="#/cwe/${cLab.id}/${labLangs[1].id}"]`);
+  try { await page.waitForSelector(`.lang-tab.on[href$="/${labLangs[1].id}"]`, { timeout: 5000 }); }
+  catch { fail(current, "language tab did not switch the example"); }
+  current = `#/cwe/${cLab.id}/${labLangs[1].id}`;
+  await page.locator("[data-preset]").first().click();
+  if (!(await page.locator("[data-lab-vv]").innerText()).trim()) fail(current, "payload lab shows no verdict after picking a preset");
+}
+
+// Theme toggle
+const theme = await page.evaluate(() => document.documentElement.dataset.theme);
+await page.click("#theme-toggle");
+if ((await page.evaluate(() => document.documentElement.dataset.theme)) === theme) fail(current, "theme toggle did not change the theme");
+
 await browser.close();
 server.close();
 
@@ -112,4 +147,4 @@ if (failures.length) {
   console.error(`\n${failures.length} problem(s) found.`);
   process.exit(1);
 }
-console.log(`OK: 3 pages and ${pages} lesson pages rendered without errors; exercise, quiz, pager and progress work.`);
+console.log(`OK: 3 pages and ${pages} lesson pages rendered without errors; exercise, quiz, pager, progress, filters, language switching, payload lab and theme toggle work.`);

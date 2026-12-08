@@ -1,7 +1,9 @@
 name: Check content
 
 # Validates the lesson Markdown and makes sure the committed assets/data/content.js
-# matches it, so pull requests can't break the build or ship a stale/hand-edited file.
+# matches it, so pull requests can't break the build or ship a stale/hand-edited file,
+# then opens every page and lesson in a headless browser (scripts/smoke.mjs) so a change
+# to assets/js/ or the content that breaks rendering, quizzes or navigation fails too.
 on:
   pull_request:
   push:
@@ -20,3 +22,17 @@ jobs:
           node-version: 22
       - name: Validate content and check content.js is up to date
         run: node scripts/build.mjs --check
+
+  smoke:
+    # Playwright is only needed for this test; the site and the build have no dependencies.
+    # The version is pinned so a Playwright release can't change the result on its own.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install Playwright and Chromium
+        run: npm install --no-save --no-package-lock playwright@1.63.0 && npx playwright install --with-deps chromium
+      - name: Render every page and lesson in a headless browser
+        run: node scripts/smoke.mjs
