@@ -26,6 +26,12 @@ node scripts/build.mjs --verbose # either mode: list every missing example file,
 
 Any current Node.js works (CI uses Node 22); there is nothing to install. The build fails with a file name and a reason when content is malformed (a missing or misspelled field or heading, a wrong `>>>`/`+++` marker, a broken quiz line, Markdown the site would show literally, and so on; [CONTRIBUTING.md](CONTRIBUTING.md) lists the rules), and warns about gaps such as missing examples or a README/`index.html` language list or lesson total that no longer matches the content. Rebuilding unchanged content leaves `content.js` byte-for-byte identical; its `generated` date only moves when the content does.
 
+If you change the tooling itself (`scripts/build.mjs` or `scripts/new-lesson.mjs`), also run its self-test. It needs nothing installed, works on a temporary copy of the repository, and checks that every kind of malformed content is still rejected, that the scaffolding script still works, and that every repository path mentioned in this README and CONTRIBUTING.md exists:
+
+```bash
+node scripts/test-tooling.mjs
+```
+
 A render smoke test opens every page and every lesson in a headless browser and fails on page errors, lessons that don't render, or broken quizzes, filters, language switching and other navigation. It is the only part that needs a dependency (Playwright); CI runs it on every push and pull request, and you can run it locally:
 
 ```bash
@@ -38,7 +44,7 @@ node scripts/smoke.mjs
 **Deployment** (GitHub Pages, source: *GitHub Actions*):
 
 - `.github/workflows/pages.yml` runs the build and deploys the repository root on every push to `master` (or `main`).
-- `.github/workflows/check.yml` runs `node scripts/build.mjs --check` and the render smoke test (`scripts/smoke.mjs`, Playwright pinned to one version) on every push and pull request. Neither job gates the deployment.
+- `.github/workflows/check.yml` runs `node scripts/build.mjs --check`, the tooling self-test (`scripts/test-tooling.mjs`) and the render smoke test (`scripts/smoke.mjs`, Playwright pinned to one version) on every push and pull request. Neither job gates the deployment.
 - `.nojekyll` stops GitHub Pages from running Jekyll over the files.
 
 ## Run locally
@@ -65,9 +71,10 @@ content/lessons/cwe-<id>-<slug>/ one folder per weakness, e.g. cwe-89-sql-inject
   <lang>.md                      the code example for one language (python.md, java.md, …)
 scripts/build.mjs                content/ → assets/data/content.js, with validation
 scripts/new-lesson.mjs           creates template files for a new lesson or code example
+scripts/test-tooling.mjs         self-test for build.mjs and new-lesson.mjs (no dependencies)
 scripts/smoke.mjs                headless-browser check that every page renders and navigation works (needs Playwright)
 .github/workflows/pages.yml      build + deploy to GitHub Pages
-.github/workflows/check.yml      content validation + render smoke test for pushes and pull requests
+.github/workflows/check.yml      content validation, tooling self-test and render smoke test for pushes and pull requests
 ```
 
 ## Adding content

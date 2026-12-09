@@ -1,0 +1,179 @@
+#!/usr/bin/env node
+// Self-test for the content tooling (scripts/build.mjs and scripts/new-lesson.mjs). No dependencies:
+//
+//   node scripts/test-tooling.mjs
+//
+// The build's validation is what stops a malformed lesson from reaching the site, but a change to
+// build.mjs could quietly switch a check off. This copies the repository's content and scripts into
+// a temporary folder and, on that copy only, checks that:
+//   - the current content passes `--check`, and rebuilding it leaves content.js unchanged;
+//   - each kind of broken content (a missing or misplaced marker, a misspelled field or heading,
+//     a bad quiz line, an unknown category, ...) fails the build with its error message and leaves
+//     content.js untouched;
+//   - the README totals and language-list drift warnings still fire;
+//   - new-lesson.mjs creates a template the build rejects until it is filled in, and never
+//     overwrites a file;
+//   - every repository path that README.md and CONTRIBUTING.md mention exists.
+// Nothing in the repository is modified. Run it after changing build.mjs or new-lesson.mjs;
+// CI runs it on every push and pull request (.github/workflows/check.yml).
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "sca-tooling-"));
+// Everything build.mjs and new-lesson.mjs read or write.
+for (const p of ["scripts", "content", "assets", "README.md", "index.html"]) {
+  fs.cpSync(path.join(ROOT, p), path.join(TMP, p), { recursive: true });
+}
+
+const failures = [];
+let passed = 0;
+const check = (name, ok, detail = "") => {
+  if (ok) passed++;
+  else failures.push(`${name}${detail ? `\n    ${detail.trim().split("\n").join("\n    ")}` : ""}`);
+};
+
+const run = (script, ...args) => {
+  const r = spawnSync(process.execPath, [path.join(TMP, "scripts", script), ...args], { encoding: "utf8" });
+  return { code: r.status, out: (r.stdout || "") + (r.stderr || "") };
+};
+const tmp = (rel) => path.join(TMP, rel);
+const readTmp = (rel) => fs.readFileSync(tmp(rel), "utf8");
+const OUT = "assets/data/content.js";
+
+// ---------- The current content is valid ----------
+{
+  const r = run("build.mjs", "--check");
+  check("current content passes build.mjs --check", r.code === 0, r.out);
+  const r2 = run("build.mjs");
+  check("rebuilding unchanged content leaves content.js unchanged", r2.code === 0 && /^Unchanged /m.test(r2.out), r2.out);
+}
+
+// ---------- Broken content fails the build ----------
+const L = "content/lessons/cwe-89-sql-injection"; // has a playground, markers on several lines, a quiz
+const LIMITED = "content/lessons/cwe-122-heap-based-buffer-overflow/python.md"; // applicability: limited
+
+// Replace the first occurrence of `from` (string or RegExp) and fail loudly if the fixture changed.
+const sub = (from, to) => (text) => {
+  const next = text.replace(from, to);
+  if (next === text) throw new Error(`fixture no longer contains ${from}; update scripts/test-tooling.mjs`);
+  return next;
+};
+
+const BROKEN = [
+  ["no >>> marker in Vulnerable", `${L}/python.md`, (t) => sub(/^>>> /gm, "    ")(t), "no vulnerable line marked"],
+  ["marker without a space", `${L}/python.md`, sub(/^>>> +/m, ">>>"), "marker needs a space after it"],
+  ["+++ marker in Vulnerable", `${L}/python.md`, sub(/^>>> /m, "+++ "), `"+++ " is not used in this block`],
+  ["marker on an empty line", `${L}/python.md`, sub(/^>>> /m, ">>> \n>>> "), "marks an empty line"],
+  ["extra text next to a code block", `${L}/python.md`, sub("## Secure\n", "## Secure\nstray text\n"), "only one code block is allowed"],
+  ["missing ## Why", `${L}/python.md`, sub("## Why", "## Fix"), `missing "## Why"`],
+  ["heading for another CWE", `${L}/python.md`, sub("# CWE-89", "# CWE-90"), "but the folder is for CWE-89"],
+  ["unknown applicability", LIMITED, sub("applicability: limited", "applicability: limit"), "applicability must be one of"],
+  ["misspelled lesson field", `${L}/lesson.md`, sub("short:", "shrot:"), `unknown field "shrot"`],
+  ["misspelled section heading", `${L}/lesson.md`, sub("## Impact", "## Impacts"), `unknown section "## impacts"`],
+  ["missing required field", `${L}/lesson.md`, sub(/^name:.*\n/m, ""), `missing "name"`],
+  ["category not in categories.md", `${L}/lesson.md`, sub("category: Injection", "category: Injections"), "unknown category"],
+  ["unknown playground", `${L}/lesson.md`, sub("playground: sqli", "playground: sql"), "unknown playground"],
+  ["non-integer order", `${L}/lesson.md`, sub(/^order: .*$/m, "order: 2.5"), "must be an integer"],
+  ["duplicate order", `${L}/lesson.md`, sub(/^order: .*$/m, "order: 1"), "share order 1"],
+  ["Prevention line that isn't a bullet", `${L}/lesson.md`, sub("## Prevention\n", "## Prevention\nnot a bullet\n"), `must be a "- " bullet`],
+  ["malformed quiz option", `${L}/lesson.md`, sub("- [ ] ", "-[ ] "), "quiz: unrecognized line"],
+  ["two correct quiz answers", `${L}/lesson.md`, sub("- [ ] ", "- [x] "), "more than one answer"],
+  ["quiz question with one option", `${L}/lesson.md`, sub(/^Q:/m, "Q: Lonely?\n- [x] only\n\nQ:"), "needs at least 2 options"],
+  ["unbalanced inline code", `${L}/lesson.md`, sub("## Impact\n", "## Impact\nAn `unclosed span.\n\n"), "unbalanced `"],
+  ["unbalanced bold", `${L}/lesson.md`, sub("## Impact\n", "## Impact\nA **bold start.\n\n"), "unbalanced **"],
+  ["relative link", `${L}/lesson.md`, sub("## Impact\n", "## Impact\nSee [docs](/docs).\n\n"), "links must be absolute"],
+  ["unclosed code fence", `${L}/java.md`, (t) => t + "\n```\n", "unclosed ``` code fence"],
+  ["Markdown in a category hint", "content/categories.md", sub("## Injection\n", "## Injection\nUse `this`.\n"), "shown as plain text"],
+  ["unknown language front matter field", "content/languages/go.md", sub("name: Go", "name: Go\ncolour: blue"), `unknown front matter field "colour"`],
+];
+
+const before = readTmp(OUT);
+for (const [name, rel, edit, expected] of BROKEN) {
+  const original = readTmp(rel);
+  fs.writeFileSync(tmp(rel), edit(original));
+  const r = run("build.mjs");
+  fs.writeFileSync(tmp(rel), original);
+  check(`build fails on: ${name}`, r.code === 1 && r.out.includes(expected), `expected exit 1 with "${expected}", got exit ${r.code}:\n${r.out}`);
+  check(`content.js left alone on: ${name}`, readTmp(OUT) === before);
+  fs.writeFileSync(tmp(OUT), before); // so one failure doesn't cascade into the next cases
+}
+
+// Stray files in the content tree.
+for (const [name, rel, expected] of [
+  ["example file for an unknown language", `${L}/ruby.md`, "unexpected file; examples are named after a language"],
+  ["file directly in content/lessons", "content/lessons/notes.md", "unexpected file (each lesson is a folder"],
+]) {
+  fs.writeFileSync(tmp(rel), "# CWE-89\n");
+  const r = run("build.mjs");
+  fs.rmSync(tmp(rel));
+  check(`build fails on: ${name}`, r.code === 1 && r.out.includes(expected), r.out);
+}
+
+// A hand-edited content.js is caught by --check.
+{
+  fs.writeFileSync(tmp(OUT), before + "// edited by hand\n");
+  const r = run("build.mjs", "--check");
+  fs.writeFileSync(tmp(OUT), before);
+  check("--check fails on a hand-edited content.js", r.code === 1 && r.out.includes("is out of date"), r.out);
+}
+
+// ---------- Drift warnings ----------
+{
+  const readme = readTmp("README.md");
+  fs.writeFileSync(tmp("README.md"), sub(/\d+ lessons, \d+ interactive exercises/, "1 lessons, 1 interactive exercises")(readme));
+  let r = run("build.mjs", "--check");
+  check("warns when the README totals drift", r.code === 0 && r.out.includes(`README.md says "1 lessons`), r.out);
+  fs.writeFileSync(tmp("README.md"), sub(/^(\*\*Languages:\*\*.*?)\bGo\b/m, "$1")(readme));
+  r = run("build.mjs", "--check");
+  check("warns when the README language list drifts", r.code === 0 && r.out.includes("does not mention Go"), r.out);
+  fs.writeFileSync(tmp("README.md"), readme);
+}
+
+// ---------- new-lesson.mjs ----------
+{
+  const r = run("new-lesson.mjs", "99999", "test-lesson", "python");
+  const dir = "content/lessons/cwe-99999-test-lesson";
+  check("new-lesson.mjs creates lesson.md and the example",
+    r.code === 0 && fs.existsSync(tmp(`${dir}/lesson.md`)) && fs.existsSync(tmp(`${dir}/python.md`)), r.out);
+  const lesson = fs.existsSync(tmp(`${dir}/lesson.md`)) ? readTmp(`${dir}/lesson.md`) : "";
+  const categories = [...fs.readFileSync(path.join(ROOT, "content/categories.md"), "utf8").matchAll(/^## (.+)$/gm)].map((m) => m[1]);
+  check("new-lesson.mjs lists every category in the template", categories.every((c) => lesson.includes(c)), lesson);
+
+  const b = run("build.mjs");
+  for (const expected of [`missing "name"`, `missing "short"`, `missing "category"`, `missing "## summary" section`, "missing code block"]) {
+    check(`build rejects the unfilled template: ${expected}`, b.code === 1 && b.out.includes(expected), b.out);
+  }
+
+  fs.writeFileSync(tmp(`${dir}/python.md`), "keep me");
+  const again = run("new-lesson.mjs", "99999", "python");
+  check("new-lesson.mjs never overwrites a file", again.code === 0 && readTmp(`${dir}/python.md`) === "keep me" && again.out.includes("exists, left alone"), again.out);
+  const bad = run("new-lesson.mjs", "99998");
+  check("new-lesson.mjs asks for a slug for a new lesson", bad.code === 1 && bad.out.includes("give a slug"), bad.out);
+  fs.rmSync(tmp(dir), { recursive: true });
+  check("content.js left alone by the failed builds", readTmp(OUT) === before);
+}
+
+// ---------- Paths the docs mention exist ----------
+// Repository paths in README.md and CONTRIBUTING.md, e.g. `assets/js/app.js` or scripts/build.mjs.
+// Placeholders such as content/lessons/<lesson>/<lang>.md are checked up to the first "<".
+for (const doc of ["README.md", "CONTRIBUTING.md"]) {
+  const text = fs.readFileSync(path.join(ROOT, doc), "utf8");
+  const paths = new Set([...text.matchAll(/(?<![\w./-])((?:\.github|assets|content|scripts)\/[\w./-]*)(<?)/g)]
+    .map((m) => (m[2] ? m[1].replace(/[^/]*$/, "") : m[1]).replace(/\.$/, "")));
+  for (const p of paths) {
+    check(`${doc} mentions ${p}, which exists`, fs.existsSync(path.join(ROOT, p)));
+  }
+}
+
+fs.rmSync(TMP, { recursive: true, force: true });
+if (failures.length) {
+  for (const f of failures) console.error("FAIL:", f);
+  console.error(`\n${failures.length} of ${failures.length + passed} checks failed.`);
+  process.exit(1);
+}
+console.log(`OK: ${passed} tooling checks passed.`);

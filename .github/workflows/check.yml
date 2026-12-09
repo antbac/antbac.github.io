@@ -2,8 +2,9 @@ name: Check content
 
 # Validates the lesson Markdown and makes sure the committed assets/data/content.js
 # matches it, so pull requests can't break the build or ship a stale/hand-edited file,
-# then opens every page and lesson in a headless browser (scripts/smoke.mjs) so a change
-# to assets/js/ or the content that breaks rendering, quizzes or navigation fails too.
+# self-tests that validation (scripts/test-tooling.mjs) so a change to build.mjs can't quietly
+# switch a check off, then opens every page and lesson in a headless browser (scripts/smoke.mjs)
+# so a change to assets/js/ or the content that breaks rendering, quizzes or navigation fails too.
 on:
   pull_request:
   push:
@@ -22,6 +23,8 @@ jobs:
           node-version: 22
       - name: Validate content and check content.js is up to date
         run: node scripts/build.mjs --check
+      - name: Self-test the build and scaffolding scripts
+        run: node scripts/test-tooling.mjs
 
   smoke:
     # Playwright is only needed for this test; the site and the build have no dependencies.

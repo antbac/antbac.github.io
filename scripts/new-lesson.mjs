@@ -47,14 +47,16 @@ if (!langs.length) langs = langIds;
 const dir = path.join(LESSONS, existing || `cwe-${id}-${slug}`);
 
 // Next free course position, read from the existing lesson.md files, and the defined categories.
+// HTML comments are ignored, as in scripts/build.mjs, so a commented-out line doesn't count.
+const read = (file) => fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n").replace(/<!--[\s\S]*?-->/g, "");
 const lessonFiles = fs.readdirSync(LESSONS)
   .map((d) => path.join(LESSONS, d, "lesson.md"))
   .filter((f) => fs.existsSync(f))
-  .map((f) => fs.readFileSync(f, "utf8"));
+  .map(read);
 const orders = lessonFiles.map((t) => Number((t.match(/^order:\s*(\d+)\s*$/m) || [])[1] || 0));
 const categoriesFile = path.join(ROOT, "content", "categories.md");
 const categories = fs.existsSync(categoriesFile)
-  ? [...fs.readFileSync(categoriesFile, "utf8").matchAll(/^##\s+(.+?)\s*$/gm)].map((m) => m[1])
+  ? [...read(categoriesFile).matchAll(/^##\s+(.+?)\s*$/gm)].map((m) => m[1])
   : [];
 
 const lessonTemplate = `# CWE-${id}
