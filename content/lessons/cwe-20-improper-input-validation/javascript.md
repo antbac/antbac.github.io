@@ -33,7 +33,7 @@ app.post("/cart/add", requireLogin, async (req, res) => {
 ```
 
 ## Why
-`Number()` accepts `-3`, `0.5`, `1e9` and returns `NaN` for junk. Negative quantities produce negative totals; `NaN` poisons every calculation after it.
+`Number()` happily accepts `-3`, `0.5`, `1e9` and even `0x10` (16), and returns `NaN` for junk like `abc`. Negative quantities cancel out other items in the cart, and `NaN` slips past range checks (every comparison with `NaN` is false) and then turns every total it touches into `NaN`.
 
 ## Fix
 Validate shape, type and business ranges with a schema at the trust boundary and only work with the parsed result.

@@ -30,7 +30,7 @@ def add_to_cart():
 ```
 
 ## Why
-`quantity=-5` passes `int()` and produces a negative total, which can credit the attacker's account or cancel out other items.
+`int()` only checks that the text is a whole number, and `-5` is one. Add a $1,000 TV, then `quantity=-5` of $200 headphones, and the cart total is $0. The `KeyError` or `ValueError` from a missing or non-numeric field also becomes a 500 error instead of a clean 400.
 
 ## Fix
 Validate type *and* business-rule ranges on the server. Libraries such as pydantic or marshmallow make these constraints declarative.

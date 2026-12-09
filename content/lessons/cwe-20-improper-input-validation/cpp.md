@@ -28,7 +28,7 @@ int add_to_cart(struct cart *c, const char *product, const char *qty_str) {
 ```
 
 ## Why
-`atoi` has no error reporting: negative quantities pass, junk becomes 0, and out-of-range values are undefined behaviour.
+`atoi` never reports an error: `"-5"` becomes -5, `"abc"` and `""` quietly become 0, `"7 TVs"` becomes 7, and a number too big for `int` is undefined behaviour. The function can't tell "zero" from "garbage", so neither can the caller.
 
 ## Fix
 Use `strtol`/`strtoul` with full error checking (or `std::from_chars` in C++17), then enforce the allowed range.
