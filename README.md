@@ -32,14 +32,14 @@ If you change the tooling itself (`scripts/build.mjs` or `scripts/new-lesson.mjs
 node scripts/test-tooling.mjs
 ```
 
-A render smoke test opens every page and every lesson in a headless browser and fails on page errors, lessons that don't render, or broken quizzes, filters, language switching and other navigation. It is the only part that needs a dependency (Playwright); CI runs it on every push and pull request, and you can run it locally:
+A render smoke test opens every page and every lesson in a headless browser and fails on page errors, lessons that don't render, or broken quizzes, filters, language switching and other navigation. It is the only part that needs a dependency (Playwright); CI runs it on every push and pull request, and you can run it locally. The Playwright version is pinned in `.github/workflows/check.yml`; install the same one (the smoke test warns if yours differs, and the tooling self-test fails if these docs name another version):
 
 ```bash
-npm install --no-save playwright && npx playwright install chromium   # once
+npm install --no-save --no-package-lock playwright@1.63.0 && npx playwright install chromium   # once
 node scripts/smoke.mjs
 ```
 
-**Generated vs. hand-written:** `assets/data/content.js` is the only generated file. It is committed (so the site also works when served straight from the branch), but never edit it by hand: change `content/` and rebuild.
+**Generated vs. hand-written:** `assets/data/content.js` is the only generated file. It is committed (so the site also works when served straight from the branch), but never edit it by hand: change `content/` and rebuild. `.gitattributes` marks it as generated, so GitHub collapses its diff in pull requests (review the Markdown in `content/` instead), and keeps every text file at LF line endings on every OS, so a Windows checkout doesn't make `--check` report a stale file.
 
 **Deployment** (GitHub Pages, source: *GitHub Actions*):
 
@@ -75,6 +75,7 @@ scripts/test-tooling.mjs         self-test for build.mjs and new-lesson.mjs (no 
 scripts/smoke.mjs                headless-browser check that every page renders and navigation works (needs Playwright)
 .github/workflows/pages.yml      build + deploy to GitHub Pages
 .github/workflows/check.yml      content validation, tooling self-test and render smoke test for pushes and pull requests
+.gitattributes                   LF line endings everywhere; marks content.js as generated
 ```
 
 ## Adding content

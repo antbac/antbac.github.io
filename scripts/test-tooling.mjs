@@ -13,7 +13,9 @@
 //   - the README totals and language-list drift warnings still fire;
 //   - new-lesson.mjs creates a template the build rejects until it is filled in, and never
 //     overwrites a file;
-//   - every repository path that README.md and CONTRIBUTING.md mention exists.
+//   - content.js and lessons checked out with CRLF line endings still pass `--check`;
+//   - every repository path that README.md and CONTRIBUTING.md mention exists, and their
+//     Playwright install commands name the version CI pins.
 // Nothing in the repository is modified. Run it after changing build.mjs or new-lesson.mjs;
 // CI runs it on every push and pull request (.github/workflows/check.yml).
 
@@ -122,6 +124,19 @@ for (const [name, rel, expected] of [
   check("--check fails on a hand-edited content.js", r.code === 1 && r.out.includes("is out of date"), r.out);
 }
 
+// CRLF line endings (a Windows checkout with core.autocrlf) are not mistaken for changes.
+{
+  const lesson = readTmp(`${L}/python.md`);
+  fs.writeFileSync(tmp(OUT), before.replace(/\n/g, "\r\n"));
+  fs.writeFileSync(tmp(`${L}/python.md`), lesson.replace(/\n/g, "\r\n"));
+  const r = run("build.mjs", "--check");
+  check("--check accepts content.js and lessons with CRLF line endings", r.code === 0, r.out);
+  const r2 = run("build.mjs");
+  check("rebuilding a CRLF checkout leaves content.js alone", r2.code === 0 && /^Unchanged /m.test(r2.out), r2.out);
+  fs.writeFileSync(tmp(`${L}/python.md`), lesson);
+  fs.writeFileSync(tmp(OUT), before);
+}
+
 // ---------- Drift warnings ----------
 {
   const readme = readTmp("README.md");
@@ -167,6 +182,22 @@ for (const doc of ["README.md", "CONTRIBUTING.md"]) {
     .map((m) => (m[2] ? m[1].replace(/[^/]*$/, "") : m[1]).replace(/\.$/, "")));
   for (const p of paths) {
     check(`${doc} mentions ${p}, which exists`, fs.existsSync(path.join(ROOT, p)));
+  }
+}
+
+// ---------- The Playwright version is the same everywhere ----------
+// CI pins it in check.yml; the install commands in the docs must name the same version.
+{
+  const pinned = (fs.readFileSync(path.join(ROOT, ".github/workflows/check.yml"), "utf8").match(/\bplaywright@(\d[\w.-]*)/) || [])[1];
+  check(".github/workflows/check.yml pins a Playwright version", Boolean(pinned));
+  for (const doc of ["README.md", "CONTRIBUTING.md", "scripts/smoke.mjs"]) {
+    const text = fs.readFileSync(path.join(ROOT, doc), "utf8");
+    // Skip smoke.mjs's own `playwright${...}` template, which fills in the version from check.yml.
+    const installs = [...text.matchAll(/npm install[^\n`]*?\bplaywright(@[\w.-]*)?/g)].filter((m) => text[m.index + m[0].length] !== "$");
+    check(`${doc} has a Playwright install command`, installs.length > 0);
+    for (const m of installs) {
+      check(`${doc} installs the Playwright version CI uses (${pinned})`, m[1] === `@${pinned}`, m[0]);
+    }
   }
 }
 

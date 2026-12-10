@@ -417,7 +417,9 @@ const render = (generated) => HEADER + JSON.stringify({
 }) + ";\n";
 
 // Keep the previous "generated" date if nothing else changed, so rebuilds are reproducible.
-const previous = fs.existsSync(OUT) ? fs.readFileSync(OUT, "utf8") : "";
+// Line endings are ignored: a Windows checkout with core.autocrlf can turn the committed LF file
+// into CRLF, which git still sees as unchanged, so it must not count as out of date either.
+const previous = fs.existsSync(OUT) ? fs.readFileSync(OUT, "utf8").replace(/\r\n/g, "\n") : "";
 const prevDate = (previous.match(/"generated":"([^"]*)"/) || [])[1];
 const today = new Date().toISOString().slice(0, 10);
 const output = prevDate && render(prevDate) === previous ? previous : render(today);

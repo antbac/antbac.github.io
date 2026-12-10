@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Render smoke test: serves the repository root and opens every page of the site in a
 // headless browser, failing on any page error or on a lesson that doesn't render.
-// The site and scripts/build.mjs need no dependencies, but this needs Playwright
-// (CI runs it in .github/workflows/check.yml with a pinned version):
+// The site and scripts/build.mjs need no dependencies, but this needs Playwright. CI runs it in
+// .github/workflows/check.yml with a pinned version; that file is the one place the version is set,
+// and this script warns when the installed copy differs:
 //
-//   npm install --no-save playwright && npx playwright install chromium   (once)
+//   npm install --no-save --no-package-lock playwright@1.63.0 && npx playwright install chromium   (once)
 //   node scripts/build.mjs && node scripts/smoke.mjs
 //
 // It checks: home, progress and about pages; every lesson in every language that has an
@@ -21,12 +22,21 @@ import { createRequire } from "node:module";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
+// The Playwright version CI installs, read from the workflow so it is only written down once.
+const PINNED = (fs.readFileSync(path.join(ROOT, ".github", "workflows", "check.yml"), "utf8").match(/\bplaywright@(\d[\w.-]*)/) || [])[1];
+const INSTALL = `npm install --no-save --no-package-lock playwright${PINNED ? `@${PINNED}` : ""} && npx playwright install chromium`;
+
 let chromium;
 try {
   // Resolve from the current directory first, then globally installed copies.
-  ({ chromium } = createRequire(path.join(process.cwd(), "noop.js"))("playwright"));
+  const req = createRequire(path.join(process.cwd(), "noop.js"));
+  ({ chromium } = req("playwright"));
+  const installed = req("playwright/package.json").version;
+  if (PINNED && installed !== PINNED) {
+    console.warn(`warning: Playwright ${installed} is installed but CI uses ${PINNED}; results may differ. To match CI: ${INSTALL}`);
+  }
 } catch {
-  console.error('error: Playwright is not installed. Run "npm install --no-save playwright && npx playwright install chromium" first.');
+  console.error(`error: Playwright is not installed. Run "${INSTALL}" first.`);
   process.exit(2);
 }
 
