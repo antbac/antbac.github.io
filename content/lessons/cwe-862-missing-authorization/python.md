@@ -34,7 +34,7 @@ def delete_user(user_id):
 ```
 
 ## Why
-`@login_required` only proves *who* you are (authentication). Any logged-in user can delete any account because nobody checks *what they're allowed to do*.
+`@login_required` only proves *who* you are (authentication). It never asks *what you're allowed to do*. A regular user who sends `DELETE /api/users/1` (say, with `curl` and their own session cookie) deletes the first account, which is often the founder's admin account.
 
 ## Fix
 A reusable `admin_required` decorator enforces the permission on the server. Making it a decorator keeps the check consistent and easy to audit.

@@ -23,7 +23,7 @@ def get_invoice(invoice_id):
 ```
 
 ## Why
-Logged-in users can read *anyone's* invoice by changing the number in the URL: `/invoices/1042`, `/invoices/1043`, ...
+`db.get_or_404` fetches whatever invoice has that number, whoever owns it. Alice opens `/invoices/1043` (hers), edits the URL to `/invoices/1042`, and reads Bob's. A loop from 1 upwards reads everyone's. `@login_required` doesn't help: Alice *is* logged in.
 
 ## Fix
 Scope the lookup to the current user. Returning 404 (rather than 403) also avoids confirming that the invoice exists.
