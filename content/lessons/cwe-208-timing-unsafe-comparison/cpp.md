@@ -31,7 +31,7 @@ int verify_message(const unsigned char *key, size_t key_len,
 ```
 
 ## Why
-`memcmp` is optimised to stop at the first differing byte or word, so verification time depends on how much of the tag is correct. This is how the Xbox 360's signature check was beaten: an attacker who can submit messages and time the rejection forges a valid tag piece by piece, without the key.
+`memcmp` is optimised to stop at the first differing byte or word, so verification time depends on how much of the tag is correct. An attacker who can submit messages and time the rejection forges a valid tag piece by piece, without the key. That is how the Xbox 360's boot-time HMAC check, done with `memcmp`, was beaten in 2007 to downgrade consoles to an exploitable kernel.
 
 ## Fix
-`CRYPTO_memcmp` (`<openssl/crypto.h>`) reads all 32 bytes whatever their contents and only reports equal or not equal. libsodium's `sodium_memcmp`, or `crypto_auth_verify` for the whole check, does the same. Never use `memcmp`, `strcmp` or `==` on MACs, hashes or keys.
+`CRYPTO_memcmp` (`<openssl/crypto.h>`) reads all 32 bytes whatever their contents and only reports equal or not equal. libsodium's `sodium_memcmp` does the same, and `crypto_auth_hmacsha256_verify` does the whole HMAC-SHA-256 check (plain `crypto_auth_verify` uses a different MAC, HMAC-SHA-512-256). Never use `memcmp`, `strcmp` or `==` on MACs, hashes or keys.
