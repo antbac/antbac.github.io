@@ -89,7 +89,7 @@ Rules:
 - Prefix fixed lines with `+++ ` to highlight them.
 - Mark only lines that contain code; a marker on an empty line is rejected.
 - The marker is followed by one space, then the line as written. Use `>>> ` only in *Vulnerable* and `+++ ` only in *Secure*; the build rejects a marker in the wrong block or without its space.
-- *Vulnerable* and *Secure* contain only the one code block. Put explanations in *Why* and *Fix*.
+- *Vulnerable* and *Secure* contain only the one code block, and the two blocks must differ. Put explanations in *Why* and *Fix*.
 - The text after the opening ```` ``` ```` is for editors only; highlighting uses the language `id`. The highlighter knows `python`, `javascript`, `java`, `csharp`, `cpp`, `go`; add a keyword list for a new language in `assets/js/highlight.js` (the build warns if it is missing).
 
 Example section fields (lines directly under `# CWE-<id>`):
@@ -164,7 +164,7 @@ Metadata lines directly under the heading:
 |---|---|---|
 | `order` | yes | Integer position of the lesson in the course; unique |
 | `name` | yes | Official CWE name |
-| `short` | yes | Short title used on cards and tabs |
+| `short` | yes | Short title used on cards and tabs; unique across lessons (so is `name`) |
 | `category` | yes | Groups cards in the filter. Must be a category from `content/categories.md` (see "Categories"); the build rejects any other value |
 | `playground` | no | Payload lab id: `sqli`, `xss`, `path`, `cmd` or `ssrf` (see `window.SCAPlaygrounds` in `assets/js/playgrounds.js`) |
 
@@ -181,7 +181,7 @@ Q: Question text?
 > Explanation shown after answering.
 ```
 
-Each question needs at least two options and exactly one `[x]`. Every non-blank line in the quiz must start with `Q:`, `- [ ] `, `- [x] ` or `>`; the build rejects anything else (such as `-[ ]` or `* [ ]`) and warns about a question without an explanation.
+Each question needs at least two options, all different, and exactly one `[x]`; a lesson can't ask the same question twice. Every non-blank line in the quiz must start with `Q:`, `- [ ] `, `- [x] ` or `>`; the build rejects anything else (such as `-[ ]` or `* [ ]`) and warns about a question without an explanation.
 
 ## Categories
 

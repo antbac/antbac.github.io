@@ -211,6 +211,17 @@ function parseQuiz(text, file, id) {
     if (!item.explain) warn(`CWE-${id} quiz "${item.q}" has no "> " explanation`);
     if (item.answer < 0) err(file, `CWE-${id} quiz "${item.q}" has no correct answer marked`);
     if (item.options.length < 2) err(file, `CWE-${id} quiz "${item.q}" needs at least 2 options`);
+    const seen = new Set();
+    for (const o of item.options) {
+      const key = o.toLowerCase();
+      if (seen.has(key)) err(file, `CWE-${id} quiz "${item.q}" lists the option "${o}" twice`);
+      seen.add(key);
+    }
+  }
+  const asked = new Set();
+  for (const item of questions) {
+    if (asked.has(item.q)) err(file, `CWE-${id} quiz asks "${item.q}" twice`);
+    asked.add(item.q);
   }
   return questions;
 }
@@ -335,6 +346,8 @@ function buildExample(s, src) {
   const secure = s.subs.secure && extractCode(s.subs.secure, "+++", src, `CWE-${s.id} Secure`);
   if (!vuln || !secure) { err(src, `CWE-${s.id} needs "## Vulnerable" and "## Secure" code blocks`); return null; }
   if (!vuln.marked.length) err(src, `CWE-${s.id}: no vulnerable line marked with ">>> "`);
+  // Identical blocks usually mean the fix was pasted into the wrong section (or not written yet).
+  if (vuln.code.trim() === secure.code.trim()) err(src, `CWE-${s.id}: "## Vulnerable" and "## Secure" contain the same code`);
   if (!secure.marked.length) warn(`${path.relative(ROOT, src)}: secure code has no "+++ " highlighted lines`);
   if (!s.subs.why) err(src, `CWE-${s.id}: missing "## Why"`);
   if (!s.subs.fix) err(src, `CWE-${s.id}: missing "## Fix"`);
@@ -386,6 +399,15 @@ const orders = new Map();
 for (const c of cwes) {
   if (orders.has(c.order)) err(path.join(lessonsDir, folderOf.get(c.id)), `CWE-${c.id} and CWE-${orders.get(c.order)} share order ${c.order}`);
   orders.set(c.order, c.id);
+}
+// Cards, tabs, the pager and the progress table identify lessons by these titles.
+for (const key of ["short", "name"]) {
+  const seen = new Map();
+  for (const c of cwes) {
+    if (!c[key]) continue;
+    if (seen.has(c[key])) err(path.join(lessonsDir, folderOf.get(c.id), "lesson.md"), `CWE-${c.id} has the same "${key}" as CWE-${seen.get(c[key])}: ${c[key]}`);
+    else seen.set(c[key], c.id);
+  }
 }
 // Missing examples are expected while a language is being filled in, so list them
 // as one line per language (or one per file with --verbose) to keep other warnings visible.
