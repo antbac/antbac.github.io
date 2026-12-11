@@ -35,7 +35,7 @@ def reset_config():
 ```
 
 ## Why
-Nothing checks who is calling. "Internal" in the URL is not a security boundary — anyone who discovers the path can reset the configuration.
+Nothing checks who is calling. "Internal" in the URL is a label, not a lock: anyone who finds the path sends `curl -X POST https://shop.example.com/internal/reset-config` with no cookie or token, and the server resets the configuration and answers `ok`.
 
 ## Fix
 Require authentication on every critical function. `hmac.compare_digest` compares tokens in constant time to avoid timing leaks.

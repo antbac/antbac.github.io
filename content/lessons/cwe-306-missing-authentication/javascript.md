@@ -25,7 +25,7 @@ app.post("/internal/reset-config", requireRole("admin"), async (req, res) => {
 ```
 
 ## Why
-The route has no authentication at all. Hidden or "internal" URLs get discovered through JS bundles, logs and scanners.
+The route has no authentication at all, so a bare `POST /internal/reset-config` with no session cookie resets the configuration. Hidden or "internal" URLs get discovered through JS bundles, logs and scanners that try common paths.
 
 ## Fix
 Install authentication globally with an explicit allow-list of public paths, so a forgotten check fails closed. Then authorize the specific action.
