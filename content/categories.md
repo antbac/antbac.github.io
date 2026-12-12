@@ -29,3 +29,6 @@ What gets sent back to the client — or how much does the server do — that no
 
 ## Cryptography
 Find the check the crypto depends on (certificate, hostname, signature, key), or the primitive doing the work. Is it really enforced, and strong enough for this job, or switched off "just for now"?
+
+## Concurrency
+Find the check and the action that depends on it. What happens if twenty requests (or another process) run between those two lines at the same moment?
