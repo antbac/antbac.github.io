@@ -7,6 +7,7 @@ context: ASP.NET Core + EF Core wallet withdrawal
 [HttpPost("wallet/withdraw")]
 public async Task<IActionResult> Withdraw(WithdrawRequest req)
 {
+    if (req.Amount <= 0) return BadRequest("Invalid amount");
     var wallet = await _db.Wallets.SingleAsync(w => w.UserId == User.GetId());
 >>>     if (wallet.Balance < req.Amount)
         return BadRequest("Insufficient funds");
@@ -23,6 +24,7 @@ public async Task<IActionResult> Withdraw(WithdrawRequest req)
 [HttpPost("wallet/withdraw")]
 public async Task<IActionResult> Withdraw(WithdrawRequest req)
 {
+    if (req.Amount <= 0) return BadRequest("Invalid amount");
     var userId = User.GetId();
 +++     int updated = await _db.Wallets
 +++         .Where(w => w.UserId == userId && w.Balance >= req.Amount)

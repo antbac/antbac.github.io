@@ -6,6 +6,7 @@ context: Express + node-postgres gift card spending
 ```javascript
 app.post("/giftcards/:id/spend", requireAuth, async (req, res) => {
   const amount = Number(req.body.amount);
+  if (!(amount > 0)) return res.status(400).json({ error: "Invalid amount" });
   const { rows } = await pool.query(
     "SELECT balance FROM gift_cards WHERE id = $1 AND owner_id = $2",
     [req.params.id, req.user.id]
@@ -24,6 +25,7 @@ app.post("/giftcards/:id/spend", requireAuth, async (req, res) => {
 ```javascript
 app.post("/giftcards/:id/spend", requireAuth, async (req, res) => {
   const amount = Number(req.body.amount);
+  if (!(amount > 0)) return res.status(400).json({ error: "Invalid amount" });
 +++   const { rowCount } = await pool.query(
 +++     `UPDATE gift_cards SET balance = balance - $1
 +++      WHERE id = $2 AND owner_id = $3 AND balance >= $1`,

@@ -39,7 +39,7 @@ public Order applyPromotion(long orderId, String promoCode) {
 ```
 
 ## Why
-`@Transactional` doesn't make this safe: at the default `READ COMMITTED` isolation, parallel transactions all load `uses = 99` for a promotion limited to 100, all pass the check, and each writes `uses = 100`. Dozens of orders get the discount and the counter shows the limit was respected. This is the pattern behind Sylius's CVE-2026-31824.
+`@Transactional` doesn't make this safe: at the database's default isolation level (`READ COMMITTED` in PostgreSQL, `REPEATABLE READ` in MySQL InnoDB; neither helps here), parallel transactions all load `uses = 99` for a promotion limited to 100, all pass the check, and each writes `uses = 100`. Dozens of orders get the discount and the counter shows the limit was respected. This is the pattern behind Sylius's CVE-2026-31824.
 
 ## Fix
 The bulk `UPDATE … WHERE p.uses < p.maxUses` checks and increments in one statement, and the returned row count says whether this transaction won a use. Adding a JPA `@Version` field to `Promotion` (optimistic locking) is another valid fix; the losing transactions then fail with an `OptimisticLockException` and can be retried.
