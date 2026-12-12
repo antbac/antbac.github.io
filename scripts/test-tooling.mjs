@@ -95,6 +95,11 @@ const BROKEN = [
   ["relative link", `${L}/lesson.md`, sub("## Impact\n", "## Impact\nSee [docs](/docs).\n\n"), "links must be absolute"],
   ["unclosed code fence", `${L}/java.md`, (t) => t + "\n```\n", "unclosed ``` code fence"],
   ["Markdown in a category hint", "content/categories.md", sub("## Injection\n", "## Injection\nUse `this`.\n"), "shown as plain text"],
+  ["repeated section heading", `${L}/lesson.md`, sub("## Quiz\n", "## Summary\nAgain.\n\n## Quiz\n"), `"## Summary" appears more than once`],
+  ["sections out of order", `${L}/python.md`, (t) => { const why = t.match(/## Why\n[\s\S]*?(?=## Fix)/)[0]; return sub(why, "")(t).trimEnd() + "\n\n" + why; }, "sections must be in the order"],
+  ["repeated lesson field", `${L}/lesson.md`, sub("short:", "name: Twice\nshort:"), `field "name" is given more than once`],
+  ["repeated example field", `${L}/python.md`, sub("context:", "applicability: native\ncontext:"), `field "applicability" is given more than once`],
+  ["repeated language front matter field", "content/languages/go.md", sub("name: Go", "name: Go\nname: Golang"), `field "name" is given more than once`],
   ["unknown language front matter field", "content/languages/go.md", sub("name: Go", "name: Go\ncolour: blue"), `unknown front matter field "colour"`],
 ];
 

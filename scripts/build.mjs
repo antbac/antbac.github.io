@@ -53,17 +53,20 @@ const HIGHLIGHT_LANGS = jsKeys("assets/js/highlight.js", /const KW = \{([\s\S]*?
 
 const read = (file) => fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n").replace(/<!--[\s\S]*?-->/g, "");
 
-function parseFrontMatter(text) {
+function parseFrontMatter(text, file) {
   const m = text.match(/^\s*---\n([\s\S]*?)\n---\n/);
   if (!m) return { meta: null, body: text };
-  return { meta: parseKeyValues(m[1].split("\n")), body: text.slice(m[0].length) };
+  return { meta: parseKeyValues(m[1].split("\n"), file, "front matter"), body: text.slice(m[0].length) };
 }
 
-function parseKeyValues(lines) {
+// A field given twice would silently keep only the last value, so that is an error.
+function parseKeyValues(lines, file, what) {
   const out = {};
   for (const line of lines) {
     const m = line.match(/^([A-Za-z][\w-]*):\s*(.*)$/);
-    if (m) out[m[1]] = m[2].trim();
+    if (!m) continue;
+    if (m[1] in out) err(file, `${what}: field "${m[1]}" is given more than once`);
+    out[m[1]] = m[2].trim();
   }
   return out;
 }
@@ -90,6 +93,8 @@ function parseSections(body, file) {
     const h2 = !inFence && line.match(/^##\s+(.+?)\s*$/);
     if (h2) {
       sub = h2[1].toLowerCase();
+      // A repeated heading would silently replace the text under the first one.
+      if (sub in current.subs) err(file, `CWE-${current.id}: "## ${h2[1]}" appears more than once`);
       current.subs[sub] = [];
       current.order.push(sub);
       continue;
@@ -102,7 +107,8 @@ function parseSections(body, file) {
     id: s.id,
     file,
     metaLines: s.metaLines,
-    meta: parseKeyValues(s.metaLines),
+    meta: parseKeyValues(s.metaLines, file, `CWE-${s.id}`),
+    sectionOrder: s.order,
     subs: Object.fromEntries(Object.entries(s.subs).map(([k, v]) => [k, v.join("\n").trim()])),
   }));
 }
@@ -152,6 +158,13 @@ function checkKeys(s, allowedMeta, allowedSections, what) {
   }
   for (const k of Object.keys(s.subs)) {
     if (!allowedSections.includes(k)) err(s.file, `${what}: unknown section "## ${k}" (allowed: ${allowedSections.join(", ")})`);
+  }
+  // Every lesson and example uses the same section order, so files read alike and diff cleanly.
+  const known = s.sectionOrder.filter((k) => allowedSections.includes(k));
+  const expected = allowedSections.filter((k) => known.includes(k));
+  if (known.join() !== expected.join()) {
+    const title = (k) => `## ${k[0].toUpperCase()}${k.slice(1)}`;
+    err(s.file, `${what}: sections must be in the order ${allowedSections.map(title).join(", ")} (found ${known.map(title).join(", ")})`);
   }
 }
 
@@ -233,7 +246,7 @@ const languages = [];
 for (const entry of fs.readdirSync(langDir).sort()) {
   const file = path.join(langDir, entry);
   if (!entry.endsWith(".md")) { err(file, "unexpected file (expected <language id>.md)"); continue; }
-  const { meta, body } = parseFrontMatter(read(file));
+  const { meta, body } = parseFrontMatter(read(file), file);
   if (!meta || !meta.id || !meta.name) {
     err(file, "language file needs front matter with at least id and name");
     continue;

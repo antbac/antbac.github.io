@@ -13,7 +13,7 @@ content/
     python.md, javascript.md, …     the code example for each language, named after its language id
 ```
 
-Every lesson file starts with the same `# CWE-<id>` heading as its folder, so searching for `# CWE-89` finds all of them. The folder's slug is free text for humans (usually the lesson's `short` title); only the `cwe-<id>` prefix is used. Lesson order on the site comes from `order` in `lesson.md`, not from folder names.
+Every lesson file has the same `# CWE-<id>` heading as its folder (as its first line, or right after a leading `<!-- ... -->` comment), so searching for `# CWE-89` finds all of them. The folder's slug is free text for humans (usually the lesson's `short` title); only the `cwe-<id>` prefix is used. Lesson order on the site comes from `order` in `lesson.md`, not from folder names.
 
 ## Workflow
 
@@ -99,7 +99,7 @@ Example section fields (lines directly under `# CWE-<id>`):
 | `applicability` | `native` (default) or `limited` — the runtime prevents the classic form; shows the language's `memoryNote`, which must then exist |
 | `context` | Short note on the setting, e.g. the framework used |
 
-Allowed headings in an example: `## Vulnerable`, `## Secure`, `## Why`, `## Fix` — all four are required.
+Allowed headings in an example: `## Vulnerable`, `## Secure`, `## Why`, `## Fix` — all four are required, each once, in that order.
 
 ## Add a new language
 
@@ -168,9 +168,9 @@ Metadata lines directly under the heading:
 | `category` | yes | Groups cards in the filter. Must be a category from `content/categories.md` (see "Categories"); the build rejects any other value |
 | `playground` | no | Payload lab id: `sqli`, `xss`, `path`, `cmd` or `ssrf` (see `window.SCAPlaygrounds` in `assets/js/playgrounds.js`) |
 
-Then the sections `## Summary`, `## Impact`, `## Prevention` (a `- ` bullet list, one line per bullet) and `## Quiz`, all required.
+Then the sections `## Summary`, `## Impact`, `## Prevention` (a `- ` bullet list, one line per bullet) and `## Quiz`, all required, each once, in that order.
 
-The build rejects unknown field names and headings, so a typo can't silently drop content.
+The build rejects unknown field names and headings, and a field or heading given twice, so a typo or a copy-paste can't silently drop content.
 
 Quiz format:
 
