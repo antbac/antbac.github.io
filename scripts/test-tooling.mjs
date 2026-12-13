@@ -14,6 +14,8 @@
 //   - new-lesson.mjs creates a template the build rejects until it is filled in, and never
 //     overwrites a file;
 //   - content.js and lessons checked out with CRLF line endings still pass `--check`;
+//   - CONTRIBUTING.md documents exactly the fields, sections, payload lab ids and highlighter
+//     languages that build.mjs and assets/js/ accept;
 //   - every repository path that README.md and CONTRIBUTING.md mention exists, and their
 //     Playwright install commands name the version CI pins.
 // Nothing in the repository is modified. Run it after changing build.mjs or new-lesson.mjs;
@@ -180,6 +182,56 @@ for (const [name, rel, expected] of [
   check("new-lesson.mjs asks for a slug for a new lesson", bad.code === 1 && bad.out.includes("give a slug"), bad.out);
   fs.rmSync(tmp(dir), { recursive: true });
   check("content.js left alone by the failed builds", readTmp(OUT) === before);
+}
+
+// ---------- CONTRIBUTING.md documents the format the code accepts ----------
+// The field tables, section headings, payload lab ids and highlighter languages in CONTRIBUTING.md
+// are written by hand; compare them with what build.mjs and assets/js/ actually accept, so adding a
+// field, a lab or a highlighter language without documenting it (or the reverse) is caught.
+{
+  const contributing = fs.readFileSync(path.join(ROOT, "CONTRIBUTING.md"), "utf8");
+  const source = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
+  const build = source("scripts/build.mjs");
+  const list = (name) => {
+    const m = build.match(new RegExp(`const ${name} = \\[([^\\]]*)\\]`));
+    if (!m) throw new Error(`scripts/build.mjs no longer defines ${name} as an array; update scripts/test-tooling.mjs`);
+    return [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+  };
+  // The "| `field` | ..." rows of the table under one "## " heading of CONTRIBUTING.md.
+  const tableFields = (heading) => {
+    // Drop fenced examples first: their "## Vulnerable" etc. are not headings of CONTRIBUTING.md.
+    const prose = contributing.replace(/^````[\s\S]*?^````$/gm, "").replace(/^```[\s\S]*?^```$/gm, "");
+    const part = prose.split(/^## /m).find((s) => s.startsWith(heading + "\n"));
+    if (!part) throw new Error(`CONTRIBUTING.md has no "## ${heading}" section; update scripts/test-tooling.mjs`);
+    return [...part.matchAll(/^\| `([^`]+)` \|/gm)].map((x) => x[1]);
+  };
+  const same = (a, b) => [...a].sort().join() === [...b].sort().join();
+  for (const [heading, constant] of [["Add a new weakness", "CWE_META"], ["Add a code example", "EXAMPLE_META"], ["Add a new language", "LANGUAGE_META"]]) {
+    const documented = tableFields(heading);
+    const accepted = list(constant);
+    check(`CONTRIBUTING.md "${heading}" table lists exactly the fields build.mjs accepts (${constant})`, same(documented, accepted),
+      `documented: ${documented.join(", ")}\naccepted:   ${accepted.join(", ")}`);
+  }
+  for (const s of [...list("CWE_SECTIONS"), ...list("EXAMPLE_SECTIONS")]) {
+    const heading = `## ${s[0].toUpperCase()}${s.slice(1)}`;
+    check(`CONTRIBUTING.md mentions the "${heading}" section`, contributing.includes("`" + heading + "`"));
+  }
+  for (const a of list("APPLICABILITY")) check(`CONTRIBUTING.md mentions applicability "${a}"`, contributing.includes("`" + a + "`"));
+
+  // Ids in backticks on the line that introduces them, e.g. "Payload lab id: `sqli`, `xss` ...".
+  const idsOn = (marker) => {
+    const line = contributing.split("\n").find((l) => l.includes(marker));
+    if (!line) throw new Error(`CONTRIBUTING.md has no line containing "${marker}"; update scripts/test-tooling.mjs`);
+    return [...line.slice(line.indexOf(marker)).split(/[;(]/)[0].matchAll(/`([\w#+-]+)`/g)].map((x) => x[1]);
+  };
+  const labs = (source("assets/js/playgrounds.js").match(/window\.SCAPlaygrounds\s*=\s*\{([^}]*)\}/) || [, ""])[1]
+    .split(",").map((p) => p.split(":")[0].trim()).filter(Boolean);
+  check("CONTRIBUTING.md lists exactly the payload lab ids in assets/js/playgrounds.js", labs.length > 0 && same(idsOn("Payload lab id:"), labs),
+    `documented: ${idsOn("Payload lab id:").join(", ")}\ndefined:    ${labs.join(", ")}`);
+  const kw = (source("assets/js/highlight.js").match(/const KW = \{([\s\S]*?)\n\s*\};/) || [, ""])[1];
+  const highlighted = [...kw.matchAll(/^\s*([\w#+-]+):/gm)].map((x) => x[1]);
+  check("CONTRIBUTING.md lists exactly the highlighter languages in assets/js/highlight.js", highlighted.length > 0 && same(idsOn("The highlighter knows"), highlighted),
+    `documented: ${idsOn("The highlighter knows").join(", ")}\ndefined:    ${highlighted.join(", ")}`);
 }
 
 // ---------- Paths the docs mention exist ----------

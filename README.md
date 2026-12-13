@@ -2,7 +2,7 @@
 
 Interactive lessons that teach developers a wide variety of application security concepts by having them **spot and fix** real vulnerable code in the language they actually write.
 
-**Languages:** Python · JavaScript · Java · C# · C/C++ · Go (injection and files & data lessons so far)  
+**Languages:** Python · JavaScript · Java · C# · C/C++ · Go (not every lesson yet)  
 **Topics:** injection (including server-side template injection), cross-site scripting, access control and authentication, request forgery, open redirects, unsafe file and data handling (including XML external entities), mass assignment, token verification, TLS certificate validation, password hashing, secure randomness, timing-safe secret comparison, race conditions, memory safety, resource exhaustion (including regex denial of service) and secrets management: 37 lessons, 203 interactive exercises
 
 ## Features
@@ -26,7 +26,7 @@ node scripts/build.mjs --verbose # either mode: list every missing example file,
 
 Any current Node.js works (CI uses Node 22); there is nothing to install. The build fails with a file name and a reason when content is malformed (a missing, misspelled or repeated field or heading, sections out of order, a wrong `>>>`/`+++` marker, a broken quiz line, Markdown the site would show literally, and so on; [CONTRIBUTING.md](CONTRIBUTING.md) lists the rules), and warns about gaps such as missing examples or a README/`index.html` language list or lesson total that no longer matches the content. Rebuilding unchanged content leaves `content.js` byte-for-byte identical; its `generated` date only moves when the content does.
 
-If you change the tooling itself (`scripts/build.mjs` or `scripts/new-lesson.mjs`), also run its self-test. It needs nothing installed, works on a temporary copy of the repository, and checks that every kind of malformed content is still rejected, that the scaffolding script still works, and that every repository path mentioned in this README and CONTRIBUTING.md exists:
+If you change the tooling itself (`scripts/build.mjs` or `scripts/new-lesson.mjs`), also run its self-test. It needs nothing installed, works on a temporary copy of the repository, and checks that every kind of malformed content is still rejected, that the scaffolding script still works, that CONTRIBUTING.md documents exactly the fields, sections, payload labs and highlighter languages the code accepts, and that every repository path mentioned in this README and CONTRIBUTING.md exists:
 
 ```bash
 node scripts/test-tooling.mjs
