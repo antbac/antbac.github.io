@@ -24,7 +24,7 @@ from flask_cors import CORS
 
 +++ CORS(app,
 +++      origins=["https://app.example.com"],   # exact origins, nothing else
-+++      supports_credentials=True)              # also adds "Vary: Origin"
++++      supports_credentials=True)              # sends Allow-Credentials: true
 
 @app.get("/api/me")
 @login_required

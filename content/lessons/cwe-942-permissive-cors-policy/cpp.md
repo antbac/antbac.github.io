@@ -48,4 +48,4 @@ struct Cors {
 Local files send `Origin: null`, but so does any web page that runs its script inside `<iframe sandbox="allow-scripts">`. Trusting `null` with credentials lets every website read the API as the logged-in user.
 
 ## Fix
-Only list real `https://` origins. The browser always sends the true origin of a sandboxed or local page as `null`, so it can never be told apart from an attacker's page and must not be trusted.
+Only list real `https://` origins. Local files and sandboxed pages all send the same `null`, so a trusted test page can never be told apart from an attacker's page and `null` must not be trusted.
