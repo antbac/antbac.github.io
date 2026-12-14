@@ -17,13 +17,11 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+import { ROOT, pinnedPlaywright } from "./lib/project.mjs";
 
 // The Playwright version CI installs, read from the workflow so it is only written down once.
-const PINNED = (fs.readFileSync(path.join(ROOT, ".github", "workflows", "check.yml"), "utf8").match(/\bplaywright@(\d[\w.-]*)/) || [])[1];
+const PINNED = pinnedPlaywright();
 const INSTALL = `npm install --no-save --no-package-lock playwright${PINNED ? `@${PINNED}` : ""} && npx playwright install chromium`;
 
 let chromium;

@@ -15,11 +15,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const LESSONS = path.join(ROOT, "content", "lessons");
-const LANGUAGES = path.join(ROOT, "content", "languages");
+import { ROOT, LESSONS, LANGUAGES, CATEGORIES, readMarkdown as read } from "./lib/project.mjs";
 
 const die = (msg) => { console.error(`error: ${msg}`); process.exit(1); };
 const rel = (p) => path.relative(ROOT, p);
@@ -48,15 +44,13 @@ const dir = path.join(LESSONS, existing || `cwe-${id}-${slug}`);
 
 // Next free course position, read from the existing lesson.md files, and the defined categories.
 // HTML comments are ignored, as in scripts/build.mjs, so a commented-out line doesn't count.
-const read = (file) => fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n").replace(/<!--[\s\S]*?-->/g, "");
 const lessonFiles = fs.readdirSync(LESSONS)
   .map((d) => path.join(LESSONS, d, "lesson.md"))
   .filter((f) => fs.existsSync(f))
   .map(read);
 const orders = lessonFiles.map((t) => Number((t.match(/^order:\s*(\d+)\s*$/m) || [])[1] || 0));
-const categoriesFile = path.join(ROOT, "content", "categories.md");
-const categories = fs.existsSync(categoriesFile)
-  ? [...read(categoriesFile).matchAll(/^##\s+(.+?)\s*$/gm)].map((m) => m[1])
+const categories = fs.existsSync(CATEGORIES)
+  ? [...read(CATEGORIES).matchAll(/^##\s+(.+?)\s*$/gm)].map((m) => m[1])
   : [];
 
 const lessonTemplate = `# CWE-${id}

@@ -26,7 +26,7 @@ node scripts/build.mjs --verbose # either mode: list every missing example file,
 
 Any current Node.js works (CI uses Node 22); there is nothing to install. The build fails with a file name and a reason when content is malformed (a missing, misspelled or repeated field or heading, sections out of order, a wrong `>>>`/`+++` marker, a broken quiz line, Markdown the site would show literally, and so on; [CONTRIBUTING.md](CONTRIBUTING.md) lists the rules), and warns about gaps such as missing examples or a README/`index.html` language list or lesson total that no longer matches the content. Rebuilding unchanged content leaves `content.js` byte-for-byte identical; its `generated` date only moves when the content does.
 
-If you change the tooling itself (`scripts/build.mjs` or `scripts/new-lesson.mjs`), also run its self-test. It needs nothing installed, works on a temporary copy of the repository, and checks that every kind of malformed content is still rejected, that the scaffolding script still works, that CONTRIBUTING.md documents exactly the fields, sections, payload labs and highlighter languages the code accepts, and that every repository path mentioned in this README and CONTRIBUTING.md exists:
+If you change the tooling itself (`scripts/build.mjs`, `scripts/new-lesson.mjs` or the shared `scripts/lib/project.mjs`), also run its self-test. It needs nothing installed, works on a temporary copy of the repository, and checks that every kind of malformed content is still rejected, that the scaffolding script still works, that CONTRIBUTING.md documents exactly the fields, sections, payload labs and highlighter languages the code accepts, and that every repository path mentioned in this README and CONTRIBUTING.md exists:
 
 ```bash
 node scripts/test-tooling.mjs
@@ -73,6 +73,7 @@ scripts/build.mjs                content/ → assets/data/content.js, with valid
 scripts/new-lesson.mjs           creates template files for a new lesson or code example
 scripts/test-tooling.mjs         self-test for build.mjs and new-lesson.mjs (no dependencies)
 scripts/smoke.mjs                headless-browser check that every page renders and navigation works (needs Playwright)
+scripts/lib/project.mjs          shared by the scripts: paths, the allowed fields and sections, names read from assets/js/ and CI
 .github/workflows/pages.yml      build + deploy to GitHub Pages
 .github/workflows/check.yml      content validation, tooling self-test and render smoke test for pushes and pull requests
 .gitattributes                   LF line endings everywhere; marks content.js as generated

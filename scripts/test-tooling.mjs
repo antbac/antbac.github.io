@@ -15,19 +15,19 @@
 //     overwrites a file;
 //   - content.js and lessons checked out with CRLF line endings still pass `--check`;
 //   - CONTRIBUTING.md documents exactly the fields, sections, payload lab ids and highlighter
-//     languages that build.mjs and assets/js/ accept;
+//     languages that build.mjs accepts (defined in scripts/lib/project.mjs) and assets/js/ defines;
 //   - every repository path that README.md and CONTRIBUTING.md mention exists, and their
 //     Playwright install commands name the version CI pins.
-// Nothing in the repository is modified. Run it after changing build.mjs or new-lesson.mjs;
+// Nothing in the repository is modified. Run it after changing build.mjs, new-lesson.mjs or lib/project.mjs;
 // CI runs it on every push and pull request (.github/workflows/check.yml).
 
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import * as project from "./lib/project.mjs";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const { ROOT } = project;
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "sca-tooling-"));
 // Everything build.mjs and new-lesson.mjs read or write.
 for (const p of ["scripts", "content", "assets", "README.md", "index.html"]) {
@@ -186,16 +186,14 @@ for (const [name, rel, expected] of [
 
 // ---------- CONTRIBUTING.md documents the format the code accepts ----------
 // The field tables, section headings, payload lab ids and highlighter languages in CONTRIBUTING.md
-// are written by hand; compare them with what build.mjs and assets/js/ actually accept, so adding a
+// are written by hand; compare them with what lib/project.mjs and assets/js/ actually define, so adding a
 // field, a lab or a highlighter language without documenting it (or the reverse) is caught.
 {
   const contributing = fs.readFileSync(path.join(ROOT, "CONTRIBUTING.md"), "utf8");
-  const source = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
-  const build = source("scripts/build.mjs");
+  // The format constants build.mjs validates against (defined in scripts/lib/project.mjs).
   const list = (name) => {
-    const m = build.match(new RegExp(`const ${name} = \\[([^\\]]*)\\]`));
-    if (!m) throw new Error(`scripts/build.mjs no longer defines ${name} as an array; update scripts/test-tooling.mjs`);
-    return [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+    if (!Array.isArray(project[name])) throw new Error(`scripts/lib/project.mjs no longer exports ${name} as an array; update scripts/test-tooling.mjs`);
+    return project[name];
   };
   // The "| `field` | ..." rows of the table under one "## " heading of CONTRIBUTING.md.
   const tableFields = (heading) => {
@@ -224,12 +222,10 @@ for (const [name, rel, expected] of [
     if (!line) throw new Error(`CONTRIBUTING.md has no line containing "${marker}"; update scripts/test-tooling.mjs`);
     return [...line.slice(line.indexOf(marker)).split(/[;(]/)[0].matchAll(/`([\w#+-]+)`/g)].map((x) => x[1]);
   };
-  const labs = (source("assets/js/playgrounds.js").match(/window\.SCAPlaygrounds\s*=\s*\{([^}]*)\}/) || [, ""])[1]
-    .split(",").map((p) => p.split(":")[0].trim()).filter(Boolean);
+  const labs = project.playgroundIds() || [];
   check("CONTRIBUTING.md lists exactly the payload lab ids in assets/js/playgrounds.js", labs.length > 0 && same(idsOn("Payload lab id:"), labs),
     `documented: ${idsOn("Payload lab id:").join(", ")}\ndefined:    ${labs.join(", ")}`);
-  const kw = (source("assets/js/highlight.js").match(/const KW = \{([\s\S]*?)\n\s*\};/) || [, ""])[1];
-  const highlighted = [...kw.matchAll(/^\s*([\w#+-]+):/gm)].map((x) => x[1]);
+  const highlighted = project.highlighterLanguages() || [];
   check("CONTRIBUTING.md lists exactly the highlighter languages in assets/js/highlight.js", highlighted.length > 0 && same(idsOn("The highlighter knows"), highlighted),
     `documented: ${idsOn("The highlighter knows").join(", ")}\ndefined:    ${highlighted.join(", ")}`);
 }
@@ -249,7 +245,7 @@ for (const doc of ["README.md", "CONTRIBUTING.md"]) {
 // ---------- The Playwright version is the same everywhere ----------
 // CI pins it in check.yml; the install commands in the docs must name the same version.
 {
-  const pinned = (fs.readFileSync(path.join(ROOT, ".github/workflows/check.yml"), "utf8").match(/\bplaywright@(\d[\w.-]*)/) || [])[1];
+  const pinned = project.pinnedPlaywright();
   check(".github/workflows/check.yml pins a Playwright version", Boolean(pinned));
   for (const doc of ["README.md", "CONTRIBUTING.md", "scripts/smoke.mjs"]) {
     const text = fs.readFileSync(path.join(ROOT, doc), "utf8");

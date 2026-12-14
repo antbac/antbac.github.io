@@ -18,40 +18,29 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import {
+  ROOT, LANGUAGES, CATEGORIES, LESSONS, OUT, readMarkdown as read, playgroundIds, highlighterLanguages,
+  CWE_META, CWE_SECTIONS, EXAMPLE_META, EXAMPLE_SECTIONS, APPLICABILITY, LANGUAGE_META,
+} from "./lib/project.mjs";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const CONTENT = path.join(ROOT, "content");
-const OUT = path.join(ROOT, "assets", "data", "content.js");
 const CHECK = process.argv.includes("--check");
 
-// Allowed values, kept in one place. See CONTRIBUTING.md for what each field means.
-const CWE_META = ["order", "name", "short", "category", "playground"];
-const CWE_SECTIONS = ["summary", "impact", "prevention", "quiz"];
-const EXAMPLE_META = ["applicability", "context"];
-const EXAMPLE_SECTIONS = ["vulnerable", "secure", "why", "fix"];
-const APPLICABILITY = ["native", "limited"];
-const LANGUAGE_META = ["id", "name", "ext", "order", "frameworks", "memoryNote"];
-
-// Names defined in the front-end, read from the JS so they never drift out of sync.
-// If the pattern stops matching, the check is skipped (warning) rather than failing the build.
-function jsKeys(rel, pattern, pick) {
-  const m = fs.readFileSync(path.join(ROOT, rel), "utf8").match(pattern);
-  if (!m) { warn(`could not read names from ${rel}; skipping that check`); return null; }
-  return new Set(pick(m));
-}
+// The allowed fields and sections (CWE_META, CWE_SECTIONS, ...) are defined in scripts/lib/project.mjs,
+// which the other scripts share. See CONTRIBUTING.md for what each field means.
 
 const errors = [];
 const warnings = [];
 const err = (file, msg) => errors.push(`${path.relative(ROOT, file)}: ${msg}`);
 const warn = (msg) => warnings.push(msg);
 
-const PLAYGROUNDS = jsKeys("assets/js/playgrounds.js", /window\.SCAPlaygrounds\s*=\s*\{([^}]*)\}/,
-  (m) => m[1].split(",").map((p) => p.split(":")[0].trim()).filter(Boolean));
-const HIGHLIGHT_LANGS = jsKeys("assets/js/highlight.js", /const KW = \{([\s\S]*?)\n\s*\};/,
-  (m) => [...m[1].matchAll(/^\s*([\w#+-]+):/gm)].map((x) => x[1]));
-
-const read = (file) => fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n").replace(/<!--[\s\S]*?-->/g, "");
+// Names defined in the front-end, read from the JS so they never drift out of sync.
+// If the pattern stops matching, the check is skipped (warning) rather than failing the build.
+function jsKeys(rel, names) {
+  if (!names) { warn(`could not read names from ${rel}; skipping that check`); return null; }
+  return new Set(names);
+}
+const PLAYGROUNDS = jsKeys("assets/js/playgrounds.js", playgroundIds());
+const HIGHLIGHT_LANGS = jsKeys("assets/js/highlight.js", highlighterLanguages());
 
 function parseFrontMatter(text, file) {
   const m = text.match(/^\s*---\n([\s\S]*?)\n---\n/);
@@ -241,7 +230,7 @@ function parseQuiz(text, file, id) {
 
 // ---------- Languages ----------
 // content/languages/<id>.md holds only the front matter for one language.
-const langDir = path.join(CONTENT, "languages");
+const langDir = LANGUAGES;
 const languages = [];
 for (const entry of fs.readdirSync(langDir).sort()) {
   const file = path.join(langDir, entry);
@@ -278,7 +267,7 @@ const langById = new Map(languages.map((l) => [l.id, l]));
 // ---------- Categories ----------
 // content/categories.md: one "## <category name>" heading per category, followed by the hint
 // shown in "Spot the bug" (plain text; line breaks inside it are joined with spaces).
-const categoriesFile = path.join(CONTENT, "categories.md");
+const categoriesFile = CATEGORIES;
 const categories = [];
 if (!fs.existsSync(categoriesFile)) {
   err(categoriesFile, "missing (lists the lesson categories and their hints)");
@@ -376,7 +365,7 @@ function buildExample(s, src) {
   };
 }
 
-const lessonsDir = path.join(CONTENT, "lessons");
+const lessonsDir = LESSONS;
 const cwes = [];
 const folderOf = new Map();
 for (const dirName of fs.readdirSync(lessonsDir).sort()) {
