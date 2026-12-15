@@ -34,4 +34,4 @@ app.post("/login", async (req, res) => {
 The template literal pastes `username` into a text line. A value containing `\n` plus a fake `... INFO login ok user=admin` line forges a second entry, and the format makes it indistinguishable from the real ones.
 
 ## Fix
-`pino` writes each event as one JSON object and puts the username in its own field. The JSON encoder escapes newlines, quotes and control characters, so the value can't end the line or impersonate another field. The length cap keeps oversized input out of the log.
+`pino` writes each event as one JSON object and puts the username in its own field. The JSON encoder escapes newlines, quotes and ASCII control characters, so the value can't end the line or impersonate another field. The length cap keeps oversized input out of the log.

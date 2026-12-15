@@ -36,4 +36,4 @@ func login(w http.ResponseWriter, r *http.Request) {
 `log.Printf` with `%s` copies the username byte for byte. A username containing a line feed and a fake `login ok user=admin` line forges an entry, and an ESC sequence can rewrite what an admin's terminal shows.
 
 ## Fix
-`slog`'s `JSONHandler` writes each event as one JSON object, with `user` as its own escaped string field, so newlines, quotes and control characters can't break the record. (With plain `log`, `%q` would at least quote and escape the value.)
+`slog`'s `JSONHandler` writes each event as one JSON object, with `user` as its own escaped string field, so newlines, quotes and ASCII control characters can't break the record. (With plain `log`, `%q` would at least quote and escape the value.)
