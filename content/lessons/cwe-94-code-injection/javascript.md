@@ -3,7 +3,7 @@ applicability: native
 context: Express JSON API
 
 ## Vulnerable
-```js
+```javascript
 app.post("/calc", express.json(), (req, res) => {
 >>>   const result = eval(req.body.expression);
   res.json({ result });
@@ -11,7 +11,7 @@ app.post("/calc", express.json(), (req, res) => {
 ```
 
 ## Secure
-```js
+```javascript
 // A tiny recursive-descent parser: numbers, + - * / and parentheses only
 function calculate(src) {
   const tokens = src.match(/\d+(?:\.\d+)?|[-+*/()]|\S/g) ?? [];

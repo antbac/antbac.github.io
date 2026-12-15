@@ -3,7 +3,7 @@ applicability: native
 context: Express + express-session
 
 ## Vulnerable
-```js
+```javascript
 app.use(session({ secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: false }));
 app.use(express.urlencoded({ extended: false }));
 
@@ -14,7 +14,7 @@ app.post("/account/email", requireLogin, async (req, res) => {
 ```
 
 ## Secure
-```js
+```javascript
 import crypto from "node:crypto";
 
 app.use(session({

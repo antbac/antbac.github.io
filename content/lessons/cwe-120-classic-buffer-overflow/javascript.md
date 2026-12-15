@@ -3,7 +3,7 @@ applicability: limited
 context: WebAssembly linear memory
 
 ## Vulnerable
-```js
+```javascript
 const { memory, alloc } = wasmInstance.exports;
 const NAME_SIZE = 64;
 const namePtr = alloc(NAME_SIZE);              // 64-byte buffer inside WASM memory
@@ -15,7 +15,7 @@ function storeName(name) {
 ```
 
 ## Secure
-```js
+```javascript
 const { memory, alloc } = wasmInstance.exports;
 const NAME_SIZE = 64;
 const namePtr = alloc(NAME_SIZE);

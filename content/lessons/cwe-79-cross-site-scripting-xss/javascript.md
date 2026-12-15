@@ -3,7 +3,7 @@ applicability: native
 context: Browser DOM
 
 ## Vulnerable
-```js
+```javascript
 // https://example.com/welcome?name=...
 const params = new URLSearchParams(location.search);
 const name = params.get("name") ?? "guest";
@@ -12,7 +12,7 @@ const name = params.get("name") ?? "guest";
 ```
 
 ## Secure
-```js
+```javascript
 const params = new URLSearchParams(location.search);
 const name = params.get("name") ?? "guest";
 

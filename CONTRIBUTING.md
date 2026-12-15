@@ -90,7 +90,7 @@ Rules:
 - Mark only lines that contain code; a marker on an empty line is rejected.
 - The marker is followed by one space, then the line as written. Use `>>> ` only in *Vulnerable* and `+++ ` only in *Secure*; the build rejects a marker in the wrong block or without its space.
 - *Vulnerable* and *Secure* contain only the one code block, and the two blocks must differ. Put explanations in *Why* and *Fix*.
-- The text after the opening ```` ``` ```` is for editors only; highlighting uses the language `id`. The highlighter knows `python`, `javascript`, `java`, `csharp`, `cpp`, `go`; add a keyword list for a new language in `assets/js/highlight.js` (the build warns if it is missing).
+- Open both code blocks with ```` ``` ```` followed by the language `id` (```` ```python ````, ```` ```javascript ````, …; plain-C examples in `cpp.md` may use ```` ```c ````, see `FENCE_ALIASES` in `scripts/lib/project.mjs`); the build rejects any other tag. The tag is for editors and GitHub's preview; the site's highlighting uses the language `id`. The highlighter knows `python`, `javascript`, `java`, `csharp`, `cpp`, `go`; add a keyword list for a new language in `assets/js/highlight.js` (the build warns if it is missing).
 
 Example section fields (lines directly under `# CWE-<id>`):
 

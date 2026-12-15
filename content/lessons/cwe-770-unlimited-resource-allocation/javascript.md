@@ -3,7 +3,7 @@ applicability: native
 context: Express + express-rate-limit
 
 ## Vulnerable
-```js
+```javascript
 app.use(express.json({ limit: "50mb" }));
 
 app.get("/api/items", async (req, res) => {
@@ -13,7 +13,7 @@ app.get("/api/items", async (req, res) => {
 ```
 
 ## Secure
-```js
+```javascript
 import rateLimit from "express-rate-limit";
 
 +++ app.use(express.json({ limit: "100kb" }));

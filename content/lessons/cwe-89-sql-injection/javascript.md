@@ -3,7 +3,7 @@ applicability: native
 context: Express + node-postgres (pg)
 
 ## Vulnerable
-```js
+```javascript
 app.get("/users", async (req, res) => {
 >>>   const sql = `SELECT id, email FROM users WHERE username = '${req.query.username}'`;
 >>>   const { rows } = await pool.query(sql);
@@ -12,7 +12,7 @@ app.get("/users", async (req, res) => {
 ```
 
 ## Secure
-```js
+```javascript
 app.get("/users", async (req, res) => {
 +++   const { rows } = await pool.query(
 +++     "SELECT id, email FROM users WHERE username = $1",

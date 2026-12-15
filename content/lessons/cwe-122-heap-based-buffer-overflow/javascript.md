@@ -3,7 +3,7 @@ applicability: limited
 context: WebAssembly string passing
 
 ## Vulnerable
-```js
+```javascript
 const { memory, alloc } = wasmInstance.exports;
 
 function passString(str) {
@@ -15,7 +15,7 @@ function passString(str) {
 ```
 
 ## Secure
-```js
+```javascript
 const { memory, alloc } = wasmInstance.exports;
 
 function passString(str) {

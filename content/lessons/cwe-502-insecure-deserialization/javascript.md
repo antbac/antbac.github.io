@@ -3,7 +3,7 @@ applicability: native
 context: Express + node-serialize
 
 ## Vulnerable
-```js
+```javascript
 import serialize from "node-serialize";
 
 app.get("/dashboard", (req, res) => {
@@ -14,7 +14,7 @@ app.get("/dashboard", (req, res) => {
 ```
 
 ## Secure
-```js
+```javascript
 // cookie-parser with a secret enables signed cookies: res.cookie("prefs", value, { signed: true })
 app.use(cookieParser(process.env.COOKIE_SECRET));
 

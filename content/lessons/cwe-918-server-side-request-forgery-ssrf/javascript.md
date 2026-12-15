@@ -3,7 +3,7 @@ applicability: native
 context: Express + fetch
 
 ## Vulnerable
-```js
+```javascript
 app.post("/preview", express.json(), async (req, res) => {
 >>>   const page = await fetch(req.body.url);
   res.json({ title: extractTitle(await page.text()) });
@@ -11,7 +11,7 @@ app.post("/preview", express.json(), async (req, res) => {
 ```
 
 ## Secure
-```js
+```javascript
 import dns from "node:dns/promises";
 import ipaddr from "ipaddr.js";
 

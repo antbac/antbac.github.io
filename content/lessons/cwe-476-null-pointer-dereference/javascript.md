@@ -3,7 +3,7 @@ applicability: native
 context: Express 4 async handler
 
 ## Vulnerable
-```js
+```javascript
 app.get("/users/:id/city", async (req, res) => {
   const user = await db.users.findById(req.params.id);    // null when not found
 >>>   res.json({ city: user.address.city });
@@ -11,7 +11,7 @@ app.get("/users/:id/city", async (req, res) => {
 ```
 
 ## Secure
-```js
+```javascript
 app.get("/users/:id/city", async (req, res) => {
   const user = await db.users.findById(req.params.id);
 +++   if (!user?.address) return res.sendStatus(404);

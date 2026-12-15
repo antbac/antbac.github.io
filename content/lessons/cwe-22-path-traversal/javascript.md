@@ -3,7 +3,7 @@ applicability: native
 context: Express + node:path
 
 ## Vulnerable
-```js
+```javascript
 import path from "node:path";
 
 const BASE = "/srv/app/files";
@@ -14,7 +14,7 @@ app.get("/download", (req, res) => {
 ```
 
 ## Secure
-```js
+```javascript
 import path from "node:path";
 
 const BASE = path.resolve("/srv/app/files");

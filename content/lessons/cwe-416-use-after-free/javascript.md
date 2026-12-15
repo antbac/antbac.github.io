@@ -3,7 +3,7 @@ applicability: limited
 context: Object pool reuse
 
 ## Vulnerable
-```js
+```javascript
 const pool = [];
 const acquire = () => pool.pop() ?? { userId: null, data: Buffer.alloc(64 * 1024) };
 const release = (ctx) => pool.push(ctx);
@@ -20,7 +20,7 @@ app.post("/upload", requireLogin, async (req, res) => {
 ```
 
 ## Secure
-```js
+```javascript
 app.post("/upload", requireLogin, async (req, res) => {
   const ctx = acquire();
   try {

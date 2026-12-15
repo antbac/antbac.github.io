@@ -3,7 +3,7 @@ applicability: native
 context: Express + jsonwebtoken
 
 ## Vulnerable
-```js
+```javascript
 import jwt from "jsonwebtoken";
 
 app.post("/admin/promote", async (req, res) => {
@@ -16,7 +16,7 @@ app.post("/admin/promote", async (req, res) => {
 ```
 
 ## Secure
-```js
+```javascript
 import jwt from "jsonwebtoken";
 
 app.post("/admin/promote", async (req, res) => {

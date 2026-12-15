@@ -72,6 +72,7 @@ const BROKEN = [
   ["no >>> marker in Vulnerable", `${L}/python.md`, (t) => sub(/^>>> /gm, "    ")(t), "no vulnerable line marked"],
   ["marker without a space", `${L}/python.md`, sub(/^>>> +/m, ">>>"), "marker needs a space after it"],
   ["+++ marker in Vulnerable", `${L}/python.md`, sub(/^>>> /m, "+++ "), `"+++ " is not used in this block`],
+  ["code block tagged with another language", `${L}/python.md`, sub("```python\n", "```py\n"), "the code block must open with ```python"],
   ["marker on an empty line", `${L}/python.md`, sub(/^>>> /m, ">>> \n>>> "), "marks an empty line"],
   ["extra text next to a code block", `${L}/python.md`, sub("## Secure\n", "## Secure\nstray text\n"), "only one code block is allowed"],
   ["missing ## Why", `${L}/python.md`, sub("## Why", "## Fix"), `missing "## Why"`],

@@ -3,7 +3,7 @@ applicability: native
 context: Express
 
 ## Vulnerable
-```js
+```javascript
 app.get("/api/me", requireLogin, async (req, res) => {
   const user = await db.users.findById(req.user.id);
 >>>   res.json(user);                     // includes passwordHash, resetToken, ...
@@ -15,7 +15,7 @@ app.use((err, req, res, next) => {
 ```
 
 ## Secure
-```js
+```javascript
 import crypto from "node:crypto";
 
 app.disable("x-powered-by");

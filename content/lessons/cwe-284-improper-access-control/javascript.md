@@ -3,7 +3,7 @@ applicability: native
 context: Express "trust proxy"
 
 ## Vulnerable
-```js
+```javascript
 >>> app.set("trust proxy", true);        // trusts X-Forwarded-For from anyone
 
 app.get("/admin/metrics", (req, res) => {
@@ -13,7 +13,7 @@ app.get("/admin/metrics", (req, res) => {
 ```
 
 ## Secure
-```js
+```javascript
 +++ app.set("trust proxy", 1);           // exactly one trusted proxy hop in front of us
 
 app.get("/admin/metrics", requireLogin, (req, res) => {

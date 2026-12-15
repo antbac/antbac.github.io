@@ -3,7 +3,7 @@ applicability: native
 context: child_process.execFile (argument injection)
 
 ## Vulnerable
-```js
+```javascript
 import { execFile } from "node:child_process";
 
 app.post("/import", express.json(), (req, res) => {
@@ -15,7 +15,7 @@ app.post("/import", express.json(), (req, res) => {
 ```
 
 ## Secure
-```js
+```javascript
 import { execFile } from "node:child_process";
 
 const REPO_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+(\.git)?$/;

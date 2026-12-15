@@ -3,7 +3,7 @@ applicability: native
 context: Express
 
 ## Vulnerable
-```js
+```javascript
 app.delete("/api/users/:id", requireLogin, async (req, res) => {
 >>>   await db.users.delete(req.params.id);
   res.sendStatus(204);
@@ -11,7 +11,7 @@ app.delete("/api/users/:id", requireLogin, async (req, res) => {
 ```
 
 ## Secure
-```js
+```javascript
 const requireRole = (role) => (req, res, next) =>
 +++   req.user?.roles.includes(role) ? next() : res.sendStatus(403);
 

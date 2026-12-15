@@ -3,7 +3,7 @@ applicability: native
 context: Express + zod
 
 ## Vulnerable
-```js
+```javascript
 app.post("/cart/add", requireLogin, async (req, res) => {
   const product = await db.products.findById(req.body.productId);
 >>>   const quantity = Number(req.body.quantity);
@@ -13,7 +13,7 @@ app.post("/cart/add", requireLogin, async (req, res) => {
 ```
 
 ## Secure
-```js
+```javascript
 import { z } from "zod";
 
 +++ const AddToCart = z.object({

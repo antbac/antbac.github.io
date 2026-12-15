@@ -3,7 +3,7 @@ applicability: native
 context: Express + Mongoose
 
 ## Vulnerable
-```js
+```javascript
 app.get("/invoices/:id", requireLogin, async (req, res) => {
 >>>   const invoice = await Invoice.findById(req.params.id);
   if (!invoice) return res.sendStatus(404);
@@ -12,7 +12,7 @@ app.get("/invoices/:id", requireLogin, async (req, res) => {
 ```
 
 ## Secure
-```js
+```javascript
 app.get("/invoices/:id", requireLogin, async (req, res) => {
 +++   const invoice = await Invoice.findOne({ _id: req.params.id, ownerId: req.user.id });
   if (!invoice) return res.sendStatus(404);

@@ -3,7 +3,7 @@ applicability: native
 context: Express + multer
 
 ## Vulnerable
-```js
+```javascript
 import multer from "multer";
 
 const storage = multer.diskStorage({
@@ -16,7 +16,7 @@ app.post("/avatar", upload.single("avatar"), (req, res) => res.send("uploaded"))
 ```
 
 ## Secure
-```js
+```javascript
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";

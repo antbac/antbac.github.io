@@ -3,7 +3,7 @@ applicability: limited
 context: Recursive JSON processing
 
 ## Vulnerable
-```js
+```javascript
 function countNodes(node) {
 >>>   return 1 + (node.children ?? []).reduce((n, child) => n + countNodes(child), 0);
 }
@@ -14,7 +14,7 @@ app.post("/tree", express.json(), (req, res) => {
 ```
 
 ## Secure
-```js
+```javascript
 const MAX_DEPTH = 64;
 
 function countNodes(root) {

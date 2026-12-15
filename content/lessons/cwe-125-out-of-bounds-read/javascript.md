@@ -3,7 +3,7 @@ applicability: limited
 context: Node.js net socket + Buffer.allocUnsafe
 
 ## Vulnerable
-```js
+```javascript
 socket.on("data", (packet) => {
   const claimed = packet.readUInt16BE(0);       // length field from the sender
 >>>   const reply = Buffer.allocUnsafe(claimed);    // uninitialized memory
@@ -13,7 +13,7 @@ socket.on("data", (packet) => {
 ```
 
 ## Secure
-```js
+```javascript
 socket.on("data", (packet) => {
   if (packet.length < 2) return socket.destroy();
   const claimed = packet.readUInt16BE(0);

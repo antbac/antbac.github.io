@@ -3,7 +3,7 @@ applicability: native
 context: Express
 
 ## Vulnerable
-```js
+```javascript
 app.post("/internal/reset-config", async (req, res) => {
 >>>   await config.resetToDefaults();
   res.send("ok");
@@ -11,7 +11,7 @@ app.post("/internal/reset-config", async (req, res) => {
 ```
 
 ## Secure
-```js
+```javascript
 const PUBLIC_PATHS = new Set(["/login", "/health"]);
 
 // Deny by default: every route requires a session unless explicitly public

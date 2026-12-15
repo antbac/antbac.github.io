@@ -20,7 +20,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   ROOT, LANGUAGES, CATEGORIES, LESSONS, OUT, readMarkdown as read, playgroundIds, highlighterLanguages,
-  CWE_META, CWE_SECTIONS, EXAMPLE_META, EXAMPLE_SECTIONS, APPLICABILITY, LANGUAGE_META,
+  CWE_META, CWE_SECTIONS, EXAMPLE_META, EXAMPLE_SECTIONS, APPLICABILITY, LANGUAGE_META, FENCE_ALIASES,
 } from "./lib/project.mjs";
 
 const CHECK = process.argv.includes("--check");
@@ -105,12 +105,15 @@ function parseSections(body, file) {
 // Line markers: ">>> " marks vulnerable lines, "+++ " highlights fixed lines.
 const MARKERS = [">>>", "+++"];
 
-function extractCode(text, marker, file, where) {
+function extractCode(text, marker, file, where, langId) {
   const m = text.match(/```([\w#+-]*)\n([\s\S]*?)\n```/);
   if (!m) {
     err(file, `${where}: missing code block`);
     return null;
   }
+  // One tag per language keeps the examples consistent (the site ignores it and highlights by id).
+  const tags = [langId, ...(FENCE_ALIASES[langId] || [])];
+  if (!tags.includes(m[1])) err(file, `${where}: the code block must open with \`\`\`${tags.join(" or ```")}, got "\`\`\`${m[1]}"`);
   // Anything besides the one code block would be silently dropped.
   const rest = text.replace(m[0], "").trim();
   if (rest) err(file, `${where}: only one code block is allowed here, found extra content: ${rest.slice(0, 60)}`);
@@ -339,13 +342,13 @@ function buildCwe(s, file) {
   };
 }
 
-function buildExample(s, src) {
+function buildExample(s, src, langId) {
   checkKeys(s, EXAMPLE_META, EXAMPLE_SECTIONS, `CWE-${s.id}`);
   if (s.meta.applicability && !APPLICABILITY.includes(s.meta.applicability)) {
     err(src, `CWE-${s.id}: applicability must be one of ${APPLICABILITY.join(", ")}, got "${s.meta.applicability}"`);
   }
-  const vuln = s.subs.vulnerable && extractCode(s.subs.vulnerable, ">>>", src, `CWE-${s.id} Vulnerable`);
-  const secure = s.subs.secure && extractCode(s.subs.secure, "+++", src, `CWE-${s.id} Secure`);
+  const vuln = s.subs.vulnerable && extractCode(s.subs.vulnerable, ">>>", src, `CWE-${s.id} Vulnerable`, langId);
+  const secure = s.subs.secure && extractCode(s.subs.secure, "+++", src, `CWE-${s.id} Secure`, langId);
   if (!vuln || !secure) { err(src, `CWE-${s.id} needs "## Vulnerable" and "## Secure" code blocks`); return null; }
   if (!vuln.marked.length) err(src, `CWE-${s.id}: no vulnerable line marked with ">>> "`);
   // Identical blocks usually mean the fix was pasted into the wrong section (or not written yet).
@@ -387,7 +390,7 @@ for (const dirName of fs.readdirSync(lessonsDir).sort()) {
     const lang = entry.endsWith(".md") && langById.get(entry.slice(0, -3));
     if (!lang) { err(file, `unexpected file; examples are named after a language in content/languages/ (${[...langById.keys()].join(", ")})`); continue; }
     const ex = parseOne(file, id);
-    const built = ex && buildExample(ex, file);
+    const built = ex && buildExample(ex, file, lang.id);
     // "limited" examples show the language's memoryNote; without one the box would be empty.
     if (built && built.applicability === "limited" && !lang.memoryNote) {
       err(file, `CWE-${id}: applicability is "limited" but content/languages/${lang.id}.md has no memoryNote to show`);

@@ -3,7 +3,7 @@ applicability: native
 context: Express + express-session
 
 ## Vulnerable
-```js
+```javascript
 app.post("/login", async (req, res) => {
   const user = await authenticate(req.body.username, req.body.password);
   if (!user) return res.status(401).render("login", { error: "Invalid credentials" });
@@ -13,7 +13,7 @@ app.post("/login", async (req, res) => {
 ```
 
 ## Secure
-```js
+```javascript
 // Only paths on this site: "/cart" yes; "//evil.example", "/\evil.example", "https://…" no
 function safeNext(next) {
 +++   if (typeof next !== "string" || !next.startsWith("/") || next.startsWith("//")) return "/";

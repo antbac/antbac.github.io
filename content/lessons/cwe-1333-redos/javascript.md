@@ -3,7 +3,7 @@ applicability: native
 context: Express
 
 ## Vulnerable
-```js
+```javascript
 app.get("/api/products/search", (req, res) => {
   const q = String(req.query.q ?? "");
 >>>   const pattern = new RegExp(q, "i");
@@ -12,7 +12,7 @@ app.get("/api/products/search", (req, res) => {
 ```
 
 ## Secure
-```js
+```javascript
 const MAX_QUERY = 100;
 
 app.get("/api/products/search", (req, res) => {

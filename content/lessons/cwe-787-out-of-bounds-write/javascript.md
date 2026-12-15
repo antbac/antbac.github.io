@@ -3,7 +3,7 @@ applicability: limited
 context: Node.js Buffer pool
 
 ## Vulnerable
-```js
+```javascript
 // Small Buffers are carved out of one shared 8 KB pool (Buffer.poolSize)
 const header = Buffer.allocUnsafe(16);
 
@@ -14,7 +14,7 @@ function setField(offset, bytes) {           // values come from a client messag
 ```
 
 ## Secure
-```js
+```javascript
 const header = Buffer.alloc(16);              // zero-filled, not taken from the pool
 
 function setField(offset, bytes) {

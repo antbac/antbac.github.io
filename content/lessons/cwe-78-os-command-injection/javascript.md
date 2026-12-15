@@ -3,7 +3,7 @@ applicability: native
 context: Express + child_process
 
 ## Vulnerable
-```js
+```javascript
 import { exec } from "node:child_process";
 
 app.get("/ping", (req, res) => {
@@ -14,7 +14,7 @@ app.get("/ping", (req, res) => {
 ```
 
 ## Secure
-```js
+```javascript
 import { execFile } from "node:child_process";
 
 const HOSTNAME = /^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$/;
