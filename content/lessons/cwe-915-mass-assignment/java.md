@@ -17,6 +17,7 @@ class UserAccount {
     String displayName, bio;
     String role;                           // "USER" or "ADMIN"
     boolean emailVerified;
+    // getters and setters omitted
 }
 ```
 
