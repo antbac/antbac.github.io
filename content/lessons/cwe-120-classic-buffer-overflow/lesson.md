@@ -1,3 +1,13 @@
+<!--
+  Sources:
+  https://cwe.mitre.org/data/definitions/120.html
+  https://www.cerias.purdue.edu/techreports-ssl/public/823.pdf  (Spafford, "The Internet Worm Program: An Analysis", Nov 1988)
+  https://www.ecb.torontomu.ca/~elf/hack/iworm.html  (fingerd reads into a 512-byte buffer with no limit)
+  https://www.cs.swarthmore.edu/~newhall/readings/worm.pdf  (gets() in fingerd)
+  https://www.tomshardware.com/tech-industry/cyber-security/on-this-day-in-1988-the-morris-worm-slithered-out-and-sparked-a-new-era-in-cybersecurity-10-percent-of-the-internet-was-infected-within-24-hours
+  https://www.upi.com/Archives/1990/01/22/A-federal-jury-Monday-convicted-Robert-Tappan-Morris-on/8786632984400/
+  The 6,000 figure is a contemporary estimate (about 10% of roughly 60,000 hosts), not a count.
+-->
 # CWE-120
 order: 11
 name: Buffer Copy without Checking Size of Input ('Classic Buffer Overflow')
@@ -5,10 +15,14 @@ short: Classic Buffer Overflow
 category: Memory Safety
 
 ## Summary
-The program copies input into a fixed-size buffer and never asks "will this fit?". The textbook case is `strcpy(name, input)`: `strcpy` keeps copying until it meets a NUL byte and has no idea how big `name` is. Declare `char name[32]`, send a 200-character name, and the extra 168 bytes spill into whatever sits next to `name` in memory: another variable, a pointer, or the function's return address. It's like a coffee machine told to "pour until the pot is empty" — the size of your cup never enters the conversation. `strcat`, `sprintf` and `gets` share the same blind spot. Even `strncpy` is less safe than its name suggests: when the input fills the buffer, it leaves out the terminating NUL, and the next string function reads straight off the end. A classic buffer overflow is the most common way to cause an out-of-bounds write (CWE-787).
+The program copies input into a fixed-size buffer and never asks "will this fit?". The textbook case is `strcpy(name, input)`. `strcpy` keeps copying until it meets a NUL byte, and nobody ever told it how big `name` is. Declare `char name[32]`, send a 200-character name, and the extra 168 bytes spill into whatever sits next to `name` in memory: another variable, a pointer, or the function's return address. It's a coffee machine told to "pour until the pot is empty": the size of your cup never enters the conversation, and your desk gets the rest.
+
+Walk-through: a `struct user` holds `char name[32]` followed by `int is_admin`. The sign-up form copies the username with `strcpy`. An attacker registers as 35 `A`s. The first 32 fill `name`; the last three, plus the terminating NUL, land on `is_admin`, which now reads `0x00414141`. C treats any nonzero number as true, so the attacker has just typed their way into the admin panel. No shellcode, no hacking montage, just a long name.
+
+`strcat`, `sprintf` and `gets` share the same blind spot. Even `strncpy` is less safe than its name suggests: when the input fills the buffer, it leaves out the terminating NUL, and the next string function reads straight off the end. A classic buffer overflow is the most common way to cause an out-of-bounds write (CWE-787).
 
 ## Impact
-What gets overwritten decides what happens. Overwrite a neighbouring `is_admin` field and a long username becomes an admin login, no exploit code required. Overwrite a return address or function pointer and the attacker decides what code runs next. On a lucky day for you, the program merely crashes. In November 1988 the Morris worm used exactly this bug as one of its ways in: the Unix `fingerd` service read requests with `gets()` into a 512-byte buffer on the stack, so the worm sent a longer request whose extra bytes rewrote the stack frame and ran the worm's own instructions. Roughly 6,000 machines, about a tenth of the internet at the time, were infected, and Robert Morris became the first person convicted under the US Computer Fraud and Abuse Act.
+What gets overwritten decides what happens. Overwrite a neighbouring flag such as `is_admin` and a long username becomes an admin login. Overwrite a return address or function pointer and the attacker decides what code runs next. On a lucky day, the program merely crashes. In November 1988 the Morris worm used exactly this bug as one of its ways in: the Unix `fingerd` service read requests with `gets()` into a 512-byte buffer on the stack, so the worm sent a longer request whose extra bytes rewrote the stack frame and ran the worm's own instructions. An estimated 6,000 machines, about a tenth of the internet at the time, were infected within a day, and Robert Morris became the first person convicted under the US Computer Fraud and Abuse Act.
 
 ## Prevention
 - Ban the unbounded copies: `gets` (removed from the language in C11), `strcpy`, `strcat` and `sprintf`. Compiler warnings and linters can enforce the ban.
