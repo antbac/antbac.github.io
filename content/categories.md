@@ -32,3 +32,6 @@ Find the check the crypto depends on (certificate, hostname, signature, key), or
 
 ## Concurrency
 Find the check and the action that depends on it. What happens if twenty requests (or another process) run between those two lines at the same moment?
+
+## Arithmetic
+Find the arithmetic on a number the user controls. What is the largest value it can reach, and does the type still hold the result, or does it wrap round to something small or negative?
