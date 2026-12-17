@@ -24,7 +24,7 @@ node scripts/build.mjs --check   # validate only; fails if content.js is stale o
 node scripts/build.mjs --verbose # either mode: list every missing example file, not one line per language
 ```
 
-Any current Node.js works (CI uses Node 22); there is nothing to install. The build fails with a file name and a reason when content is malformed (a missing, misspelled or repeated field or heading, sections out of order, a wrong `>>>`/`+++` marker, a broken quiz line, Markdown the site would show literally, and so on; [CONTRIBUTING.md](CONTRIBUTING.md) lists the rules), and warns about gaps such as missing examples or a README/`index.html` language list or lesson total that no longer matches the content. Rebuilding unchanged content leaves `content.js` byte-for-byte identical; its `generated` date only moves when the content does.
+Any current Node.js works (CI uses Node 22); there is nothing to install. The build fails with a file name and a reason when content is malformed (a missing, misspelled or repeated field or heading, sections out of order, a wrong `>>>`/`+++` marker, a broken quiz line, Markdown the site would show literally, trailing whitespace or code indented the wrong way, and so on; [CONTRIBUTING.md](CONTRIBUTING.md) lists the rules), and warns about gaps such as missing examples or a README/`index.html` language list or lesson total that no longer matches the content. Rebuilding unchanged content leaves `content.js` byte-for-byte identical; its `generated` date only moves when the content does.
 
 If you change the tooling itself (`scripts/build.mjs`, `scripts/new-lesson.mjs` or the shared `scripts/lib/project.mjs`), also run its self-test. It needs nothing installed, works on a temporary copy of the repository, and checks that every kind of malformed content is still rejected, that the scaffolding script still works, that CONTRIBUTING.md documents exactly the fields, sections, payload labs and highlighter languages the code accepts, and that every repository path mentioned in this README and CONTRIBUTING.md exists:
 
@@ -77,6 +77,7 @@ scripts/lib/project.mjs          shared by the scripts: paths, the allowed field
 .github/workflows/pages.yml      build + deploy to GitHub Pages
 .github/workflows/check.yml      content validation, tooling self-test and render smoke test for pushes and pull requests
 .gitattributes                   LF line endings everywhere; marks content.js as generated
+.editorconfig                    editor settings for the whitespace rules the build enforces
 ```
 
 ## Adding content

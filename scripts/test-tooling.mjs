@@ -8,7 +8,7 @@
 // a temporary folder and, on that copy only, checks that:
 //   - the current content passes `--check`, and rebuilding it leaves content.js unchanged;
 //   - each kind of broken content (a missing or misplaced marker, a misspelled field or heading,
-//     a bad quiz line, an unknown category, ...) fails the build with its error message and leaves
+//     a bad quiz line, an unknown category, trailing whitespace, the wrong indentation, ...) fails the build with its error message and leaves
 //     content.js untouched;
 //   - the README totals and language-list drift warnings still fire;
 //   - new-lesson.mjs creates a template the build rejects until it is filled in, and never
@@ -104,6 +104,12 @@ const BROKEN = [
   ["repeated example field", `${L}/python.md`, sub("context:", "applicability: native\ncontext:"), `field "applicability" is given more than once`],
   ["repeated language front matter field", "content/languages/go.md", sub("name: Go", "name: Go\nname: Golang"), `field "name" is given more than once`],
   ["unknown language front matter field", "content/languages/go.md", sub("name: Go", "name: Go\ncolour: blue"), `unknown front matter field "colour"`],
+  ["trailing whitespace", `${L}/lesson.md`, sub(/^(short: .*)$/m, "$1 "), "ends with spaces or tabs"],
+  ["trailing whitespace in a code block", `${L}/python.md`, sub(/^(>>> .*)$/m, "$1\t"), "ends with spaces or tabs"],
+  ["no newline at the end of the file", `${L}/python.md`, (t) => t.trimEnd(), "must end with a newline"],
+  ["blank lines at the end of the file", "content/categories.md", (t) => t + "\n\n", "ends with blank lines"],
+  ["tab indentation in a space-indented language", `${L}/python.md`, sub(/^>>>     /m, ">>> \t"), "is indented with a tab; python code is indented with spaces"],
+  ["space indentation in Go", `${L}/go.md`, sub(/^\t(?=\S)/m, "    "), "is indented with spaces; go code is indented with tabs"],
 ];
 
 const before = readTmp(OUT);

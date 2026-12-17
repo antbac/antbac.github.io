@@ -19,8 +19,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
-  ROOT, LANGUAGES, CATEGORIES, LESSONS, OUT, readMarkdown as read, playgroundIds, highlighterLanguages,
+  ROOT, LANGUAGES, CATEGORIES, LESSONS, OUT, readMarkdown, playgroundIds, highlighterLanguages,
   CWE_META, CWE_SECTIONS, EXAMPLE_META, EXAMPLE_SECTIONS, APPLICABILITY, LANGUAGE_META, FENCE_ALIASES,
+  TAB_INDENTED,
 } from "./lib/project.mjs";
 
 const CHECK = process.argv.includes("--check");
@@ -32,6 +33,19 @@ const errors = [];
 const warnings = [];
 const err = (file, msg) => errors.push(`${path.relative(ROOT, file)}: ${msg}`);
 const warn = (msg) => warnings.push(msg);
+
+// Whitespace every content file follows, so diffs only show real changes: no trailing spaces or
+// tabs (the site has no use for them, and they hide in code blocks), and exactly one newline at the
+// end. CRLF line endings are accepted (a Windows checkout); .editorconfig sets editors up for this.
+function checkWhitespace(file) {
+  const text = fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+  const lines = text.split("\n");
+  const trailing = lines.findIndex((l) => /[ \t]$/.test(l));
+  if (trailing >= 0) err(file, `line ${trailing + 1} ends with spaces or tabs; remove them`);
+  if (!text.endsWith("\n")) err(file, "the file must end with a newline");
+  else if (/\n\s*\n$/.test(text)) err(file, "the file ends with blank lines; end it with a single newline");
+}
+const read = (file) => { checkWhitespace(file); return readMarkdown(file); };
 
 // Names defined in the front-end, read from the JS so they never drift out of sync.
 // If the pattern stops matching, the check is skipped (warning) rather than failing the build.
@@ -118,6 +132,8 @@ function extractCode(text, marker, file, where, langId) {
   const rest = text.replace(m[0], "").trim();
   if (rest) err(file, `${where}: only one code block is allowed here, found extra content: ${rest.slice(0, 60)}`);
   const other = MARKERS.find((x) => x !== marker);
+  // One indentation style per language, so pasted code that mixes tabs and spaces is caught.
+  const tabs = TAB_INDENTED.includes(langId);
   const lines = [];
   const marked = [];
   for (const raw of m[2].split("\n")) {
@@ -134,6 +150,10 @@ function extractCode(text, marker, file, where, langId) {
       lines.push(line);
     } else {
       lines.push(raw);
+    }
+    const indent = lines[lines.length - 1].match(/^[ \t]*/)[0];
+    if (tabs ? indent.startsWith(" ") : indent.includes("\t")) {
+      err(file, `${where}: line ${lines.length} is indented with ${tabs ? "spaces" : "a tab"}; ${langId} code is indented with ${tabs ? "tabs (as gofmt does)" : "spaces"}`);
     }
   }
   return { lang: m[1], code: lines.join("\n"), marked };

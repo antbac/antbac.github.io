@@ -29,6 +29,9 @@ export const LANGUAGE_META = ["id", "name", "ext", "order", "frameworks", "memor
 // The tag after an example's opening ``` (for editors and GitHub's preview; the site highlights by
 // language id) must be the example's language id, or one of these extra tags for that language.
 export const FENCE_ALIASES = { cpp: ["c"] }; // plain-C examples in cpp.md are tagged c
+// Code in examples is indented with spaces, except in these languages, whose standard formatter
+// indents with tabs (gofmt). assets/css/styles.css renders a tab 4 columns wide.
+export const TAB_INDENTED = ["go"];
 
 // A content file as the build sees it: LF line endings, HTML comments (contributor notes) removed.
 export const readMarkdown = (file) =>

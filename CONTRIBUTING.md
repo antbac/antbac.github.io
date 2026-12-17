@@ -34,6 +34,8 @@ The validation rules this file describes live in `scripts/build.mjs`; the templa
 
 Text sections (Summary, Impact, Prevention bullets, quiz text, Why, Fix, `memoryNote`) support a small subset of Markdown, rendered by `inline()` in `assets/js/app.js`: `` `inline code` ``, `**bold**`, `*italic*`, `[text](https://…)` links, and a blank line to start a new paragraph. Nothing else (no lists inside paragraphs, no relative links, no HTML). The build rejects an unclosed `` ` `` or `**` within a paragraph and links that aren't absolute `http(s)` URLs, since those would show up literally on the site. `context` is shown as plain text.
 
+Every file in `content/` ends with a single newline and has no trailing spaces or tabs; the build rejects anything else, and the repository's `.editorconfig` sets most editors up to do this for you. Line endings may be LF or CRLF.
+
 HTML comments (`<!-- ... -->`) are stripped before parsing, so you can leave notes for other contributors anywhere in the Markdown (several lessons keep their sources in a comment at the top of `lesson.md`).
 
 ## Edit an existing lesson
@@ -88,6 +90,7 @@ Rules:
 - Prefix vulnerable lines with `>>> ` (these are the "correct answers" in *Spot the bug*).
 - Prefix fixed lines with `+++ ` to highlight them.
 - Mark only lines that contain code; a marker on an empty line is rejected.
+- Indent code with spaces, except Go, which is indented with tabs as `gofmt` does (`TAB_INDENTED` in `scripts/lib/project.mjs`); the build rejects the other kind of indentation, which usually means code was pasted from somewhere else.
 - The marker is followed by one space, then the line as written. Use `>>> ` only in *Vulnerable* and `+++ ` only in *Secure*; the build rejects a marker in the wrong block or without its space.
 - *Vulnerable* and *Secure* contain only the one code block, and the two blocks must differ. Put explanations in *Why* and *Fix*.
 - Open both code blocks with ```` ``` ```` followed by the language `id` (```` ```python ````, ```` ```javascript ````, …; plain-C examples in `cpp.md` may use ```` ```c ````, see `FENCE_ALIASES` in `scripts/lib/project.mjs`); the build rejects any other tag. The tag is for editors and GitHub's preview; the site's highlighting uses the language `id`. The highlighter knows `python`, `javascript`, `java`, `csharp`, `cpp`, `go`; add a keyword list for a new language in `assets/js/highlight.js` (the build warns if it is missing).

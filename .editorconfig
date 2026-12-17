@@ -1,0 +1,19 @@
+# Editor settings matching what the repository uses (https://editorconfig.org). The build
+# (scripts/build.mjs) rejects content files that break the first three rules, and code in Go
+# examples that is indented with spaces or code in any other example indented with tabs.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{js,mjs,css,html,yml,json}]
+indent_style = space
+indent_size = 2
+
+# README.md ends a line with two spaces on purpose (a Markdown line break, which GitHub renders).
+# The site's renderer has no such syntax, so content/ never needs trailing spaces.
+[{README,CONTRIBUTING}.md]
+trim_trailing_whitespace = false
