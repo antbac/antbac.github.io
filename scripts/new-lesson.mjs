@@ -43,7 +43,7 @@ if (!langs.length) langs = langIds;
 const dir = path.join(LESSONS, existing || `cwe-${id}-${slug}`);
 
 // Next free course position, read from the existing lesson.md files, and the defined categories.
-// HTML comments are ignored, as in scripts/build.mjs, so a commented-out line doesn't count.
+// HTML comments are ignored, as in the build (scripts/lib/content.mjs), so a commented-out line doesn't count.
 const lessonFiles = fs.readdirSync(LESSONS)
   .map((d) => path.join(LESSONS, d, "lesson.md"))
   .filter((f) => fs.existsSync(f))

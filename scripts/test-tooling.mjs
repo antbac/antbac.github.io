@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// Self-test for the content tooling (scripts/build.mjs and scripts/new-lesson.mjs). No dependencies:
+// Self-test for the content tooling (scripts/build.mjs, the validator it runs, scripts/lib/content.mjs,
+// and scripts/new-lesson.mjs). No dependencies:
 //
 //   node scripts/test-tooling.mjs
 //
 // The build's validation is what stops a malformed lesson from reaching the site, but a change to
-// build.mjs could quietly switch a check off. This copies the repository's content and scripts into
+// the validator could quietly switch a check off. This copies the repository's content and scripts into
 // a temporary folder and, on that copy only, checks that:
 //   - the current content passes `--check`, and rebuilding it leaves content.js unchanged;
 //   - each kind of broken content (a missing or misplaced marker, a misspelled field or heading,
@@ -18,7 +19,7 @@
 //     languages that build.mjs accepts (defined in scripts/lib/project.mjs) and assets/js/ defines;
 //   - every repository path that README.md and CONTRIBUTING.md mention exists, and their
 //     Playwright install commands name the version CI pins.
-// Nothing in the repository is modified. Run it after changing build.mjs, new-lesson.mjs or lib/project.mjs;
+// Nothing in the repository is modified. Run it after changing build.mjs, new-lesson.mjs or anything in scripts/lib/;
 // CI runs it on every push and pull request (.github/workflows/check.yml).
 
 import fs from "node:fs";
@@ -55,6 +56,16 @@ const OUT = "assets/data/content.js";
   check("current content passes build.mjs --check", r.code === 0, r.out);
   const r2 = run("build.mjs");
   check("rebuilding unchanged content leaves content.js unchanged", r2.code === 0 && /^Unchanged /m.test(r2.out), r2.out);
+  // scripts/lib/content.mjs can be used on its own (by build.mjs or any other script): it returns
+  // exactly the data in content.js, and calling it twice gives the same result (no leftover state).
+  const { loadContent } = await import(new URL(`file://${tmp("scripts/lib/content.mjs")}`).href);
+  const a = loadContent();
+  const b = loadContent();
+  const data = JSON.parse(readTmp(OUT).replace(/^[^\n]*\nwindow\.SCA_CONTENT = /, "").replace(/;\n$/, ""));
+  const same = JSON.stringify({ cwes: a.cwes, categories: a.categories, languages: a.languages })
+    === JSON.stringify({ cwes: data.cwes, categories: data.categories, languages: data.languages });
+  check("loadContent() in scripts/lib/content.mjs returns the data in content.js, with no errors", same && !a.errors.length, a.errors.join("\n"));
+  check("loadContent() gives the same result when called twice", JSON.stringify(a) === JSON.stringify(b));
 }
 
 // ---------- Broken content fails the build ----------
