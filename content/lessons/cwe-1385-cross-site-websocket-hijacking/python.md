@@ -39,4 +39,4 @@ async def terminal(websocket: WebSocket):
 The handler trusts the session cookie alone, and the browser sends that cookie no matter which page opened the socket. Starlette doesn't check the `Origin`, so any site an admin visits can run commands and read the output.
 
 ## Fix
-The handshake is refused unless the browser says it comes from the admin front end. Closing before `accept()` makes Starlette answer the upgrade with `403`, so a foreign page never gets a connection.
+The handshake is refused unless the browser says it comes from the admin front end. Closing before `accept()` makes the ASGI server (Uvicorn, for example) answer the upgrade with `403`, so a foreign page never gets a connection.
