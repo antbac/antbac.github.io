@@ -10,7 +10,7 @@
 //
 // The format of each file is documented in CONTRIBUTING.md. A new validation rule goes here,
 // with an error (malformed content, the build fails) or a warning (a gap, such as a missing
-// example); add a broken-content case for it to BROKEN in scripts/test-tooling.mjs.
+// example); add a case for it to BROKEN, SCENARIOS or WARNINGS in scripts/test-tooling.mjs.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -295,6 +295,8 @@ function buildExample(s, src, langId) {
   if (s.meta.applicability && !APPLICABILITY.includes(s.meta.applicability)) {
     err(src, `CWE-${s.id}: applicability must be one of ${APPLICABILITY.join(", ")}, got "${s.meta.applicability}"`);
   }
+  // `context` is shown as plain text (escaped, not run through the inline-Markdown renderer).
+  if (/`|\*\*|\]\(/.test(s.meta.context || "")) err(src, `CWE-${s.id}: context is shown as plain text, so Markdown would appear literally`);
   const vuln = s.subs.vulnerable && extractCode(s.subs.vulnerable, ">>>", src, `CWE-${s.id} Vulnerable`, langId);
   const secure = s.subs.secure && extractCode(s.subs.secure, "+++", src, `CWE-${s.id} Secure`, langId);
   if (!vuln || !secure) { err(src, `CWE-${s.id} needs "## Vulnerable" and "## Secure" code blocks`); return null; }

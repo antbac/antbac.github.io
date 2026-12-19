@@ -9,8 +9,11 @@
 // a temporary folder and, on that copy only, checks that:
 //   - the current content passes `--check`, and rebuilding it leaves content.js unchanged;
 //   - each kind of broken content (a missing or misplaced marker, a misspelled field or heading,
-//     a bad quiz line, an unknown category, trailing whitespace, the wrong indentation, ...) fails the build with its error message and leaves
-//     content.js untouched;
+//     a bad quiz line, an unknown category, trailing whitespace, the wrong indentation, a misnamed
+//     folder or language file, a broken categories.md, ...) fails the build with its error message
+//     and leaves content.js untouched (BROKEN and SCENARIOS: one case per error the validator reports);
+//   - each kind of gap (a missing example, a quiz question without an explanation, an unused
+//     category, ...) produces its warning without failing the build (WARNINGS);
 //   - the README totals and language-list drift warnings still fire;
 //   - new-lesson.mjs creates a template the build rejects until it is filled in, and never
 //     overwrites a file;
@@ -143,6 +146,88 @@ for (const [name, rel, expected] of [
   const r = run("build.mjs");
   fs.rmSync(tmp(rel));
   check(`build fails on: ${name}`, r.code === 1 && r.out.includes(expected), r.out);
+}
+
+// Problems that take more than one edit, or a new, renamed or deleted file. Each case maps paths to
+// their new content: a string (the whole file), a function of the current text (as in BROKEN), or
+// null (delete the file or folder). Everything is restored afterwards.
+const G = "content/lessons/cwe-89-sql-injection/go.md";
+const SCENARIOS = [
+  ["lesson folder name with capitals", { "content/lessons/CWE-9999-Upper/lesson.md": "# CWE-9999\n" }, "folder name must be cwe-<id>-<slug> in lowercase"],
+  ["two folders for one CWE", { "content/lessons/cwe-89-again/lesson.md": "# CWE-89\n" }, "CWE-89 already has a lesson folder"],
+  ["lesson folder without lesson.md", { "content/lessons/cwe-9999-empty/python.md": "# CWE-9999\n" }, "missing lesson.md"],
+  ["two # CWE- sections in one file", { [`${L}/lesson.md`]: (t) => t + "\n# CWE-89\n" }, `expected exactly one "# CWE-89" section, found 2`],
+  ["text before the # CWE- heading", { [`${L}/python.md`]: (t) => "stray line\n" + t }, `text outside a "# CWE-" section`],
+  ["line before the first ## heading that isn't a field", { [`${L}/lesson.md`]: sub("short:", "just some text\nshort:") }, "unexpected line before the first"],
+  ["missing ## Secure", { [`${L}/python.md`]: (t) => t.replace(/## Secure\n```[\s\S]*?\n```\n\n/, "") }, `needs "## Vulnerable" and "## Secure" code blocks`],
+  ["two lessons with the same name", { [`${L}/lesson.md`]: sub(/^name: .*$/m, "name: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')") }, `has the same "name"`],
+  ["Markdown in an example context", { [`${L}/python.md`]: sub(/^context: .*$/m, "context: `sqlite3`") }, "context is shown as plain text"],
+  ["limited example in a language without memoryNote", { "content/languages/python.md": sub(/^memoryNote:.*\n/m, "") }, `no memoryNote to show`],
+  ["language file without front matter", { "content/languages/go.md": "id: go\n" }, "needs front matter with at least id and name"],
+  ["language file named differently from its id", { "content/languages/go.md": null, "content/languages/golang.md": (t) => t }, `file name must match the language id ("go.md")`],
+  ["language with the reserved id lesson", { "content/languages/lesson.md": "---\nid: lesson\nname: Lesson\n---\n" }, `"lesson" is reserved`],
+  ["example code in a language file", { "content/languages/go.md": (t) => t + "\n# CWE-89\n" }, "only front matter belongs here"],
+  ["non-numeric language order", { "content/languages/go.md": sub(/^order: .*$/m, "order: sixth") }, `"order" must be a number`],
+  ["non-Markdown file in content/languages", { "content/languages/notes.txt": "notes\n" }, "unexpected file (expected <language id>.md)"],
+  ["duplicate category", { "content/categories.md": (t) => t + "\n## Injection\nAgain.\n" }, `duplicate category "Injection"`],
+  ["category without a hint", { "content/categories.md": (t) => t + "\n## Unused\n" }, `category "Unused" has no hint text`],
+  ["text before the first category", { "content/categories.md": (t) => "stray line\n" + t }, `expected a "## <category name>" heading`],
+  ["missing categories.md", { "content/categories.md": null }, "content/categories.md: missing"],
+];
+// Gaps the build reports as warnings: it still succeeds.
+const WARNINGS = [
+  ["Secure code without a +++ line", { [`${L}/python.md`]: (t) => t.replace(/^\+\+\+ /gm, "") }, `secure code has no "+++ " highlighted lines`],
+  ["quiz question without an explanation", { [`${L}/lesson.md`]: (t) => t.replace(/^>.*\n/m, "") }, `has no "> " explanation`],
+  ["category no lesson uses", { "content/categories.md": (t) => t + "\n## Unused\nA hint.\n" }, `category "Unused" in content/categories.md is not used`],
+  ["missing example", { [G]: null }, "go: no example yet for"],
+  ["language without a highlighter keyword list", { "content/languages/rust.md": "---\nid: rust\nname: Rust\n---\n" }, "rust: no keyword list in assets/js/highlight.js"],
+  ["index.html description missing a language", { "index.html": sub(" and Go.", ".") }, "index.html meta description does not mention Go"],
+];
+
+const applyFiles = (files) => {
+  const saved = new Map();
+  for (const rel of Object.keys(files)) {
+    const p = tmp(rel);
+    saved.set(rel, fs.existsSync(p) ? fs.readFileSync(p, "utf8") : undefined);
+  }
+  for (const [rel, change] of Object.entries(files)) {
+    // A function of the current text; for a new path it gets the text of the first deleted file
+    // (so { old: null, new: (t) => t } renames a file).
+    const source = saved.get(rel) ?? [...saved.entries()].find(([r]) => files[r] === null)?.[1];
+    const next = typeof change === "function" ? change(source) : change;
+    if (next === null) fs.rmSync(tmp(rel), { force: true });
+    else { fs.mkdirSync(path.dirname(tmp(rel)), { recursive: true }); fs.writeFileSync(tmp(rel), next); }
+  }
+  return () => {
+    for (const [rel, text] of saved) {
+      if (text === undefined) {
+        fs.rmSync(tmp(rel), { force: true });
+        // Remove a folder created for the case, such as a new lesson folder, once it is empty.
+        const dir = path.dirname(tmp(rel));
+        if (fs.existsSync(dir) && !fs.readdirSync(dir).length) fs.rmdirSync(dir);
+      } else fs.writeFileSync(tmp(rel), text);
+    }
+  };
+};
+for (const [name, files, expected] of SCENARIOS) {
+  const restore = applyFiles(files);
+  const r = run("build.mjs");
+  restore();
+  check(`build fails on: ${name}`, r.code === 1 && r.out.includes(expected), `expected exit 1 with "${expected}", got exit ${r.code}:\n${r.out}`);
+  check(`content.js left alone on: ${name}`, readTmp(OUT) === before);
+  fs.writeFileSync(tmp(OUT), before);
+}
+for (const [name, files, expected] of WARNINGS) {
+  const restore = applyFiles(files);
+  const r = run("build.mjs");
+  restore();
+  const warned = r.out.split("\n").some((l) => l.startsWith("warning:") && l.includes(expected));
+  check(`build warns on: ${name}`, r.code === 0 && warned, `expected exit 0 with a warning "${expected}", got exit ${r.code}:\n${r.out}`);
+  fs.writeFileSync(tmp(OUT), before); // a successful build rewrites content.js for the edited content
+}
+{
+  const r = run("build.mjs", "--check");
+  check("the temporary copy is back to the original content after the cases above", r.code === 0, r.out);
 }
 
 // A hand-edited content.js is caught by --check.
