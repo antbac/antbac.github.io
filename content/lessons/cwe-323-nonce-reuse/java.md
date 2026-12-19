@@ -28,7 +28,7 @@ public byte[] encryptNotes(long customerId, String notes) throws GeneralSecurity
 ```
 
 ## Why
-Deriving the IV from `customerId` looks unique, but it is unique per customer, not per encryption. Every time a customer's notes are edited and saved, the new version is encrypted with the same key and IV as the old one, so anyone holding two versions (a database backup and the live table, or an audit history) can XOR them and recover the GCM authentication key from the two tags.
+Deriving the IV from `customerId` looks unique, but it is unique per customer, not per encryption. Every time a customer's notes are edited and saved, the new version is encrypted with the same key and IV as the old one, so anyone holding two versions (a database backup and the live table, or an audit history) can XOR them to learn how the two versions differ (or read one outright if they know the other) and recover the GCM authentication key from the two tags.
 
 ## Fix
-A fresh 12-byte IV from `SecureRandom` on each call is different for every save, even of the same record. Binding the customer ID as associated data (`updateAAD`) is still a good idea; it just isn't a nonce. The JDK only refuses an IV reused on the *same* `Cipher` object, so it won't catch this across calls.
+A fresh 12-byte IV from `SecureRandom` on each call is different for every save, even of the same record. Binding the customer ID as associated data (`updateAAD`) is still a good idea; it just isn't a nonce. The JDK only refuses a key and IV pair that the *same* `Cipher` object used on its previous initialization, so it won't catch this across calls or objects.

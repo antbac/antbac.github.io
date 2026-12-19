@@ -12,6 +12,12 @@
   https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.aesgcm
   https://nodejs.org/api/crypto.html#cryptocreatecipherivalgorithm-key-iv-options
   https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+  https://doc.libsodium.org/secret-key_cryptography/aead/chacha20-poly1305/xchacha20-poly1305_construction (caller supplies the nonce; 192-bit nonces may be random via randombytes_buf)
+  https://github.com/jedisct1/libsodium/blob/master/src/libsodium/include/sodium/crypto_secretstream_xchacha20poly1305.h (secretstream state holds and advances the nonce itself)
+  https://github.com/pyca/cryptography/blob/main/docs/hazmat/primitives/aead.rst (no XChaCha20Poly1305; ChaCha20Poly1305 takes a 12-byte nonce)
+  https://github.com/pyca/pynacl/blob/main/src/nacl/bindings/__init__.py (crypto_aead_xchacha20poly1305_ietf_encrypt binding)
+  https://github.com/openjdk/jdk/blob/master/src/java.base/share/classes/com/sun/crypto/provider/GaloisCounterMode.java (rejects only the previous key/IV pair of the same Cipher)
+  https://codeql.github.com/codeql-query-help/java/java-static-initialization-vector/ and https://github.com/semgrep/semgrep-rules/blob/develop/java/lang/security/audit/crypto/gcm-nonce-reuse.yaml
   Search inspiration (Dec 2026): several 2026 advisories for repeated or wrapped AES-GCM nonces in DTLS/TLS stacks and embedded secure storage.
 -->
 # CWE-323
@@ -21,7 +27,7 @@ short: Nonce Reuse (AES-GCM)
 category: Cryptography
 
 ## Summary
-Modern authenticated encryption such as AES-GCM and ChaCha20-Poly1305 takes three inputs: a secret **key**, the plaintext, and a **nonce** (a "number used once", also called the IV). The nonce does not need to be secret, and it is usually stored right next to the ciphertext, but it has one hard rule: **under a given key, a nonce must never be used twice.** GCM is a stream cipher underneath. It turns the key and nonce into a keystream and XORs it with the plaintext, so two messages encrypted with the same key and nonce get the *same* keystream. XOR the two ciphertexts together and the keystream cancels out, leaving `plaintext1 XOR plaintext2`; if the attacker knows or can guess one message (a JSON field name, an HTTP header, a fixed-format record) they read the other one directly. It gets worse: GCM's authentication tag is computed with a secret value `H` derived from the key, and two tags made with the same nonce let an attacker solve for `H` (Antoine Joux's "forbidden attack", 2006). With `H` they can **forge valid ciphertexts** that decrypt and pass authentication, without ever learning the key.
+Modern authenticated encryption such as AES-GCM and ChaCha20-Poly1305 takes three inputs: a secret **key**, the plaintext, and a **nonce** (a "number used once", also called the IV). The nonce does not need to be secret, and it is usually stored right next to the ciphertext, but it has one hard rule: **under a given key, a nonce must never be used twice.** GCM encrypts with AES in counter mode, which works like a stream cipher: it turns the key and nonce into a keystream and XORs it with the plaintext, so two messages encrypted with the same key and nonce get the *same* keystream. XOR the two ciphertexts together and the keystream cancels out, leaving `plaintext1 XOR plaintext2`; if the attacker knows or can guess one message (a JSON field name, an HTTP header, a fixed-format record) they read the other one directly. It gets worse: GCM's authentication tag is computed with a secret value `H` derived from the key, and two tags made with the same nonce let an attacker solve for `H` (Antoine Joux's "forbidden attack", 2006). With `H` they can **forge valid ciphertexts** that decrypt and pass authentication, without ever learning the key.
 
 The bug hides well because the code works perfectly: everything encrypts and decrypts, and tests pass. The repeated nonce comes from small mistakes: a nonce generated once at startup and reused for every message, a constant or all-zero nonce, an IV stored in configuration, a nonce derived from a record ID or timestamp (the same record saved twice, two messages in the same second), or a counter that restarts at zero after a reboot or runs separately on each server sharing the key. Walk-through: a service encrypts each user's API token with AES-GCM before storing it, using `NONCE = os.urandom(12)` at module level. An attacker who can register an account and read their own encrypted token (from a backup, a log or a client-side cookie) knows their own plaintext, XORs it out to get the keystream, and decrypts every other user's token in the leaked table.
 
@@ -33,8 +39,8 @@ A repeated nonce breaks both promises of authenticated encryption. **Confidentia
 - For a random nonce, use the platform CSPRNG and the cipher's full nonce size (96 bits for AES-GCM). NIST SP 800-38D caps random 96-bit nonces at 2^32 messages per key; rotate the key well before that, or use a cipher with a longer nonce such as XChaCha20-Poly1305 (192-bit) where random nonces are safe for practically any volume.
 - If you use a counter instead, it must be unique for the key's whole lifetime: persisted across restarts and never shared by two processes or servers using the same key. In practice that is hard, so prefer random nonces unless a protocol (like TLS's record sequence number) already gives you a guaranteed-unique counter.
 - Don't derive nonces from data: record IDs, user IDs, timestamps and hashes of the plaintext all repeat when the same record is re-encrypted or two events happen at once.
-- Prefer high-level APIs that manage nonces for you: Tink's AEAD, libsodium's `crypto_aead_xchacha20poly1305_ietf_encrypt` or `crypto_secretbox_easy` with `randombytes_buf`, Fernet in Python, or Go's `cipher.NewGCMWithRandomNonce`. Where repeated nonces can't be ruled out, use a nonce-misuse-resistant mode such as AES-GCM-SIV (RFC 8452).
-- Review and test for it: grep for nonce/IV variables defined outside the encrypt function, write a unit test that encrypts the same plaintext twice and asserts the ciphertexts differ, and use static analysis rules for static or hard-coded IVs (CodeQL, Semgrep and SonarQube have them).
+- Prefer high-level APIs that manage nonces for you: Tink's AEAD, Fernet in Python, Go's `cipher.NewGCMWithRandomNonce`, or libsodium's `crypto_secretstream_xchacha20poly1305`. libsodium's one-shot functions (`crypto_aead_xchacha20poly1305_ietf_encrypt`, `crypto_secretbox_easy`) still take a nonce from you, but their 192-bit nonces make a fresh `randombytes_buf` nonce for every message safe. Where repeated nonces can't be ruled out, use a nonce-misuse-resistant mode such as AES-GCM-SIV (RFC 8452).
+- Review and test for it: grep for nonce/IV variables defined outside the encrypt function, write a unit test that encrypts the same plaintext twice and asserts the ciphertexts differ, and use static analysis rules for static or hard-coded IVs (CodeQL, Semgrep and SonarQube have them), knowing they mostly catch constants and won't see a random nonce drawn once and reused.
 
 ## Quiz
 Q: Two messages were encrypted with AES-GCM using the same key and the same nonce. The attacker knows the first plaintext. What can they do with the second ciphertext?
@@ -54,7 +60,7 @@ Q: Which nonce strategy is safe for AES-GCM?
 - [ ] The first 12 bytes of `sha256(record_id)`
 - [x] 12 bytes from the CSPRNG generated inside every `encrypt()` call and stored with the ciphertext
 - [ ] A counter kept in memory that starts at 0 each time the process starts
-> The first option is random but generated only once; the hash repeats whenever the same record is re-encrypted; the in-memory counter repeats after every restart and on every replica. Only a fresh random nonce per call (within the 2^32 message limit per key) avoids repeats.
+> The first option is random but generated only once; the hash repeats whenever the same record is re-encrypted; the in-memory counter repeats after every restart and on every replica. Of these four, only a fresh random nonce per call (within the 2^32 message limit per key) avoids repeats; a counter is also safe, but only if it is persisted and never shared between processes.
 
 Q: Your service encrypts billions of small messages under one AES-GCM key with random 96-bit nonces. What is the concern, and a good fix?
 - [x] Random 96-bit nonces risk a collision at this volume (NIST limits them to 2^32 per key); rotate keys regularly or switch to XChaCha20-Poly1305 with its 192-bit nonce
@@ -62,7 +68,7 @@ Q: Your service encrypts billions of small messages under one AES-GCM key with r
 - [ ] Use a longer authentication tag
 > By the birthday bound, repeats become likely long before 2^96 messages. Keep each key well under 2^32 encryptions, or use a cipher whose nonce is long enough that random collisions are negligible.
 
-Q: Encrypting the same plaintext twice with your function returns two identical ciphertexts. What does that tell you?
+Q: Encrypting the same plaintext twice with your AES-GCM function returns two identical ciphertexts. What does that tell you?
 - [ ] The encryption is deterministic, which is what you want for comparisons
 - [x] The nonce is being reused: with a fresh nonce the outputs should always differ
 - [ ] AES-GCM is working correctly, since the key didn't change
