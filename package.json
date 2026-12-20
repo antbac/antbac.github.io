@@ -1,0 +1,14 @@
+{
+  "name": "secure-coding-academy",
+  "private": true,
+  "description": "Interactive secure-coding lessons (https://antbac.github.io/). No dependencies: these scripts are shortcuts for the node commands in README.md.",
+  "license": "MIT",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/build.mjs --check",
+    "test": "node scripts/build.mjs --check && node scripts/test-tooling.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "start": "node scripts/serve.mjs",
+    "new-lesson": "node scripts/new-lesson.mjs"
+  }
+}

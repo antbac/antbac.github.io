@@ -24,9 +24,9 @@ node scripts/build.mjs --check   # validate only; fails if content.js is stale o
 node scripts/build.mjs --verbose # either mode: list every missing example file, not one line per language
 ```
 
-Any current Node.js works (CI uses Node 22); there is nothing to install. The build fails with a file name and a reason when content is malformed (a missing, misspelled or repeated field or heading, sections out of order, a wrong `>>>`/`+++` marker, a broken quiz line, Markdown the site would show literally, trailing whitespace or code indented the wrong way, and so on; [CONTRIBUTING.md](CONTRIBUTING.md) lists the rules), and warns about gaps such as missing examples or a README/`index.html` language list or lesson total that no longer matches the content. Rebuilding unchanged content leaves `content.js` byte-for-byte identical; its `generated` date only moves when the content does.
+Any current Node.js works (CI uses Node 22); there is nothing to install. `package.json` declares no dependencies; it only gives these commands short names, so `npm run build`, `npm run check`, `npm test` (the content check plus the tooling self-test below, exactly what CI's check job runs), `npm run smoke`, `npm start` (the local preview) and `npm run new-lesson -- <args>` work too. You never need `npm install` for them. The build fails with a file name and a reason when content is malformed (a missing, misspelled or repeated field or heading, sections out of order, a wrong `>>>`/`+++` marker, a broken quiz line, Markdown the site would show literally, trailing whitespace or code indented the wrong way, and so on; [CONTRIBUTING.md](CONTRIBUTING.md) lists the rules), and warns about gaps such as missing examples or a README/`index.html` language list or lesson total that no longer matches the content. Rebuilding unchanged content leaves `content.js` byte-for-byte identical; its `generated` date only moves when the content does.
 
-If you change the tooling itself (`scripts/build.mjs`, the content validator `scripts/lib/content.mjs`, `scripts/new-lesson.mjs` or the shared `scripts/lib/project.mjs`), also run its self-test. It needs nothing installed, works on a temporary copy of the repository, and checks that every kind of malformed content is still rejected and every kind of gap still produces its warning, that the scaffolding script still works, that CONTRIBUTING.md documents exactly the fields, sections, payload labs and highlighter languages the code accepts, and that every repository path mentioned in this README and CONTRIBUTING.md exists:
+If you change the tooling itself (`scripts/build.mjs`, the content validator `scripts/lib/content.mjs`, `scripts/new-lesson.mjs`, `scripts/serve.mjs`, the shared `scripts/lib/project.mjs` and `scripts/lib/server.mjs`, or `package.json`), also run its self-test. It needs nothing installed, works on a temporary copy of the repository, and checks that every kind of malformed content is still rejected and every kind of gap still produces its warning, that the scaffolding script still works, that the preview server works and stays inside the repository, that the `package.json` shortcuts name existing scripts and `npm test` runs what CI runs, that CONTRIBUTING.md documents exactly the fields, sections, payload labs and highlighter languages the code accepts, and that every repository path mentioned in this README and CONTRIBUTING.md exists:
 
 ```bash
 node scripts/test-tooling.mjs
@@ -52,8 +52,10 @@ node scripts/smoke.mjs
 Open `index.html` in a browser, or serve the folder and open <http://localhost:8000>:
 
 ```bash
-python3 -m http.server 8000
+node scripts/serve.mjs           # or: npm start, or python3 -m http.server 8000
 ```
+
+`scripts/serve.mjs` needs only Node, takes an optional port (`node scripts/serve.mjs 3000`) and serves what is on disk, so rebuild after editing `content/` and reload. It uses the same server (`scripts/lib/server.mjs`) as the smoke test.
 
 ## Project layout
 
@@ -71,10 +73,13 @@ content/lessons/cwe-<id>-<slug>/ one folder per weakness, e.g. cwe-89-sql-inject
   <lang>.md                      the code example for one language (python.md, java.md, …)
 scripts/build.mjs                content/ → assets/data/content.js: reports problems, checks README/index.html, writes the file
 scripts/new-lesson.mjs           creates template files for a new lesson or code example
+scripts/serve.mjs                local preview server (Node only), see "Run locally"
 scripts/test-tooling.mjs         self-test for the build, the validator and new-lesson.mjs (no dependencies)
 scripts/smoke.mjs                headless-browser check that every page renders and navigation works (needs Playwright)
 scripts/lib/content.mjs          the content format: reads and validates content/ (every rule in CONTRIBUTING.md)
 scripts/lib/project.mjs          shared by the scripts: paths, the allowed fields and sections, names read from assets/js/ and CI
+scripts/lib/server.mjs           static file server for the repository root, shared by serve.mjs and smoke.mjs
+package.json                     no dependencies: npm shortcuts (npm test, npm start, ...) for the node commands above
 .github/workflows/pages.yml      build + deploy to GitHub Pages
 .github/workflows/check.yml      content validation, tooling self-test and render smoke test for pushes and pull requests
 .gitattributes                   LF line endings everywhere; marks content.js as generated

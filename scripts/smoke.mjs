@@ -14,11 +14,10 @@
 // home page category filter, search and language picker, the lesson language tabs, a payload
 // lab preset and the theme toggle respond. Nothing is written to the repository.
 
-import http from "node:http";
-import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { ROOT, pinnedPlaywright } from "./lib/project.mjs";
+import { pinnedPlaywright } from "./lib/project.mjs";
+import { startServer } from "./lib/server.mjs";
 
 // The Playwright version CI installs, read from the workflow so it is only written down once.
 const PINNED = pinnedPlaywright();
@@ -38,20 +37,8 @@ try {
   process.exit(2);
 }
 
-// Minimal static file server for the repository root.
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
-const server = http.createServer((req, res) => {
-  const rel = decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/^\/+/, "") || "index.html";
-  const file = path.join(ROOT, rel);
-  if (!file.startsWith(ROOT + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
-    res.writeHead(404).end();
-    return;
-  }
-  res.writeHead(200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream" });
-  fs.createReadStream(file).pipe(res);
-});
-await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
-const base = `http://127.0.0.1:${server.address().port}/`;
+// Serve the repository root (scripts/lib/server.mjs, the same server as scripts/serve.mjs).
+const { server, url: base } = await startServer();
 
 const failures = [];
 const fail = (where, msg) => failures.push(`${where}: ${msg}`);

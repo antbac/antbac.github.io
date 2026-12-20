@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Self-test for the content tooling (scripts/build.mjs, the validator it runs, scripts/lib/content.mjs,
-// and scripts/new-lesson.mjs). No dependencies:
+// scripts/new-lesson.mjs and the preview server scripts/serve.mjs). No dependencies:
 //
 //   node scripts/test-tooling.mjs
 //
@@ -21,8 +21,12 @@
 //   - CONTRIBUTING.md documents exactly the fields, sections, payload lab ids and highlighter
 //     languages that build.mjs accepts (defined in scripts/lib/project.mjs) and assets/js/ defines;
 //   - every repository path that README.md and CONTRIBUTING.md mention exists, and their
-//     Playwright install commands name the version CI pins.
-// Nothing in the repository is modified. Run it after changing build.mjs, new-lesson.mjs or anything in scripts/lib/;
+//     Playwright install commands name the version CI pins;
+//   - the package.json shortcuts name existing scripts, and `npm test` runs what CI's check job runs;
+//   - serve.mjs (and scripts/lib/server.mjs, shared with smoke.mjs) serves the site and nothing
+//     outside the repository.
+// Nothing in the repository is modified. Run it after changing build.mjs, new-lesson.mjs, serve.mjs,
+// package.json or anything in scripts/lib/;
 // CI runs it on every push and pull request (.github/workflows/check.yml).
 
 import fs from "node:fs";
@@ -359,6 +363,59 @@ for (const doc of ["README.md", "CONTRIBUTING.md"]) {
       check(`${doc} installs the Playwright version CI uses (${pinned})`, m[1] === `@${pinned}`, m[0]);
     }
   }
+}
+
+// ---------- package.json shortcuts match the scripts and CI ----------
+// package.json has no dependencies; its "scripts" are shortcuts (npm test, npm start, ...) for the
+// node commands. Check that each one names a script that exists, and that `npm test` runs the same
+// commands as the "check" job in .github/workflows/check.yml, so the shortcut and CI can't drift.
+{
+  let pkg = null;
+  try { pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")); } catch (e) { check("package.json is valid JSON", false, e.message); }
+  if (pkg) {
+    check("package.json declares no dependencies (the site and the build need none)",
+      !["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"].some((k) => pkg[k] && Object.keys(pkg[k]).length));
+    for (const [name, cmd] of Object.entries(pkg.scripts || {})) {
+      for (const m of cmd.matchAll(/\bnode (\S+)/g)) check(`package.json script "${name}" runs ${m[1]}, which exists`, fs.existsSync(path.join(ROOT, m[1])));
+    }
+    const job = fs.readFileSync(path.join(ROOT, ".github/workflows/check.yml"), "utf8").split(/^  smoke:/m)[0];
+    const ci = [...job.matchAll(/^\s+run: (node .*)$/gm)].map((m) => m[1].trim());
+    const npmTest = (pkg.scripts?.test || "").split("&&").map((c) => c.trim());
+    check('package.json "test" runs the same commands as the check job in .github/workflows/check.yml', ci.length > 0 && ci.join("\n") === npmTest.join("\n"),
+      `npm test: ${npmTest.join(" && ")}\nCI:       ${ci.join(" && ")}`);
+  }
+}
+
+// ---------- The local preview server (scripts/serve.mjs, scripts/lib/server.mjs) ----------
+{
+  const { spawn } = await import("node:child_process");
+  const child = spawn(process.execPath, [tmp("scripts/serve.mjs"), "0"], { stdio: ["ignore", "pipe", "pipe"] });
+  let out = "";
+  const url = await new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), 10000);
+    const onData = (d) => {
+      out += d;
+      const m = out.match(/Serving the site at (http:\/\/\S+\/) /);
+      if (m) { clearTimeout(timer); resolve(m[1]); }
+    };
+    child.stdout.on("data", onData);
+    child.stderr.on("data", onData);
+    child.on("exit", () => { clearTimeout(timer); resolve(null); });
+  });
+  check("serve.mjs starts and prints the URL", Boolean(url), out);
+  if (url) {
+    const get = async (rel) => { try { const r = await fetch(url + rel); return { status: r.status, type: r.headers.get("content-type") || "", body: await r.text() }; } catch (e) { return { status: 0, type: "", body: e.message }; } };
+    const index = await get("");
+    check("serve.mjs serves index.html at /", index.status === 200 && index.type.startsWith("text/html") && index.body === readTmp("index.html"), `${index.status} ${index.type}`);
+    const data = await get(OUT);
+    check("serve.mjs serves assets/data/content.js as JavaScript", data.status === 200 && data.type.startsWith("text/javascript") && data.body === readTmp(OUT), `${data.status} ${data.type}`);
+    check("serve.mjs answers 404 for a missing file", (await get("no-such-file.js")).status === 404);
+    check("serve.mjs never serves files outside the repository", (await get("..%2f..%2f..%2fetc%2fpasswd")).status === 404);
+    check("serve.mjs answers 400 for a malformed URL", (await get("%E0%A4%A")).status === 400);
+  }
+  child.kill();
+  const badPort = run("serve.mjs", "not-a-port");
+  check("serve.mjs rejects an invalid port", badPort.code === 2 && badPort.out.includes("is not a port number"), badPort.out);
 }
 
 fs.rmSync(TMP, { recursive: true, force: true });
