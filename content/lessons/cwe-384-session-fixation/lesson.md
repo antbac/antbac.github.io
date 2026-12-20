@@ -15,7 +15,10 @@
   https://learn.microsoft.com/en-us/aspnet/core/fundamentals/app-state (ASP.NET Core session is not for authentication; its cookie is separate)
   Recent CVEs found while searching (Dec 2026, read from CVE aggregator summaries): CVE-2026-9507 (osTicket: OSTSESSID stays active after login),
   CVE-2026-86688 (ash_authentication: session ID not renewed on sign-in), CVE-2026-48545 (Gradio: cookie injection enabling cross-Space session fixation),
-  CVE-2026-141330 (oPodSync: no session regeneration after login).
+  CVE-2026-141330 (oPodSync <= 0.6.0: login.php accepts an attacker-supplied session token).
+  Audit sources (Dec 2026): NVD/INCIBE CVE-2026-9507; osv.dev and GHSA-v577-944g-7h3x for CVE-2026-86688; NVD/SentinelOne/Rapid7 for CVE-2026-48545
+  (shared httpx client in the reverse proxy replayed a parent-domain cookie: not a missing renewal at login); VulnCheck for CVE-2026-141330;
+  dotnet/AspNetCore.Docs app-state.md and dotnet/aspnetcore ISession.cs (no API to issue a new session ID; expired-session cookies are reused).
 -->
 # CWE-384
 order: 44
@@ -28,16 +31,16 @@ After you log in, a website remembers you with a **session ID**: a long random v
 
 A walk-through: a shop hands every visitor an anonymous session so they can fill a basket. The attacker visits first and gets session ID `a1b2c3`. They then get the victim's browser to use that same ID, for example with a link that carries it in the URL (`https://shop.example/;jsessionid=a1b2c3`), a page on a sibling subdomain that sets a cookie for the parent domain, or a few seconds at a shared or kiosk computer. The victim logs in normally, with their real password and even with a second factor. The login handler writes `user_id = 42` into the *existing* session and keeps the ID. The attacker now sends a request with cookie `a1b2c3` and is logged in as the victim.
 
-The bug is easy to write because it is the absence of one line. Code that does `session["user_id"] = user.id` after checking a password looks complete, works in every test, and stays vulnerable. Frameworks with built-in login helpers (Django's `login()`, Spring Security, ASP.NET Core's cookie sign-in) rotate the ID for you; the bug appears when a developer stores the user in the session by hand, writes a custom login endpoint, or turns the protection off. Session fixation also covers any other privilege change: elevating to admin, finishing a second factor, or "sudo mode" before a sensitive action should get a fresh ID too.
+The bug is easy to write because it is the absence of one line. Code that does `session["user_id"] = user.id` after checking a password looks complete, works in every test, and stays vulnerable. Frameworks with built-in login helpers give you a fresh identifier at login: Django's `login()` and Spring Security rotate the session ID, and ASP.NET Core's cookie sign-in issues a new authentication cookie; the bug appears when a developer stores the user in the session by hand, writes a custom login endpoint, or turns the protection off. Session fixation also covers any other privilege change: elevating to admin, finishing a second factor, or "sudo mode" before a sensitive action should get a fresh ID too.
 
 ## Impact
 Full account takeover with no password, no phishing page and no malware: the victim logs in on the real site and the attacker rides along in the same session for as long as it stays valid. Because the attacker never touches the credentials, multi-factor authentication, password managers and breach monitoring don't help. If the victim is an administrator, the attacker gets the admin session.
 
-The attack was named in 2002 (Mitja Kolšek, ACROS Security) and still turns up regularly. In 2026 alone, advisories for missing session-ID renewal on login were published for osTicket (CVE-2026-9507: the `OSTSESSID` cookie stayed valid after login), the Elixir library ash_authentication (CVE-2026-86688: the session was not renewed on sign-in), Gradio (CVE-2026-48545: cookie injection through a shared proxy enabling session fixation across Spaces) and a range of smaller web applications.
+The attack was named in 2002 (Mitja Kolšek, ACROS Security) and still turns up regularly. In 2026 alone, advisories for missing session-ID renewal on login were published for osTicket (CVE-2026-9507: the `OSTSESSID` cookie stayed valid after login), the Elixir library ash_authentication (CVE-2026-86688: the session was not renewed on sign-in) and a range of smaller web applications. Fixation doesn't only happen at login, either: in Gradio (CVE-2026-48545) a reverse-proxy endpoint shared one HTTP client, and so one cookie jar, between all users, so a cookie set by a malicious Space was replayed in everyone's later requests to other Spaces.
 
 ## Prevention
 - Issue a **new session ID at login**, and keep the old one from working: Django `login()` (or `request.session.cycle_key()`), Express `req.session.regenerate()`, Servlet `request.changeSessionId()`, scs `RenewToken()`, Drogon `changeSessionIdToClient()`. Do it before you store the user in the session.
-- Do the same on every other privilege change (role elevation, completing a second factor, re-authentication for a sensitive action) and invalidate the session entirely on logout.
+- Do the same on every other privilege change (role elevation, completing a second factor, re-authentication for a sensitive action, a password change) and invalidate the session entirely on logout.
 - Prefer the framework's own login function over writing the user ID into the session yourself, and don't switch off built-in protection (for example Spring Security's `sessionFixation().none()`).
 - Accept only IDs the server itself created ("strict" session management): reject unknown IDs from the client instead of adopting them (PHP `session.use_strict_mode=1`), and never accept session IDs from the URL (Servlet `tracking-mode` `COOKIE`, PHP `session.use_only_cookies`).
 - Make the cookie hard to plant: the `__Host-` prefix (which forces `Secure`, `Path=/` and no `Domain`, so a sibling subdomain can't set it), plus `Secure`, `HttpOnly` and `SameSite`, and HTTPS everywhere with HSTS.
@@ -71,4 +74,4 @@ Q: Besides login, when else should an application issue a new session ID?
 - [ ] On every single request
 - [x] On any privilege change, such as becoming an admin or completing a second factor, and the session should be destroyed on logout
 - [ ] Only when the user changes their password
-> Any moment the session gains power is a moment a known pre-change ID becomes valuable. Rotating on each request is unnecessary and breaks concurrent requests.
+> Any moment the session gains power is a moment a known pre-change ID becomes valuable. Rotating on every request isn't required, and it can break parallel requests that still carry the previous ID.

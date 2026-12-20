@@ -12,7 +12,7 @@ protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws I
         return;
     }
 >>>     HttpSession session = req.getSession();
-    session.setAttribute("userId", user.getId());
+>>>     session.setAttribute("userId", user.getId());
     resp.sendRedirect("/dashboard");
 }
 ```
