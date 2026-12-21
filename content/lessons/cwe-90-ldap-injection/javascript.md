@@ -39,4 +39,4 @@ async function findUserDn(client, username) {
 A template literal is string concatenation: a username of `adm*` becomes a wildcard search and `jsmith)(mail=a*` adds a condition of the attacker's choosing. Each answer the login gives ("unknown user" or "wrong password") then tells the attacker whether their guess matched.
 
 ## Fix
-Filter objects keep the structure in code and the username as a value. `EqualityFilter` always means "uid equals exactly this", and ldapts escapes the value when it encodes the filter, so `*` and parentheses are searched for literally and can't add conditions or wildcards.
+Filter objects keep the structure in code and the username as a value. `EqualityFilter` always means "uid equals exactly this": ldapts sends the value as its own field of the binary (BER) filter, never parsed as filter text, so `*` and parentheses are searched for literally and can't add conditions or wildcards.

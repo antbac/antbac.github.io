@@ -43,7 +43,7 @@ func findUserDN(conn *ldap.Conn, username string) (string, error) {
 ```
 
 ## Why
-`fmt.Sprintf` with `%s` splices the raw username into the filter, so `*`, `(` and `)` in it are parsed as filter syntax. This is the bug in ZITADEL's LDAP login (CVE-2026-44671): no direct password bypass, but enough for unauthenticated blind injection that enumerates users and their attributes.
+`fmt.Sprintf` with `%s` splices the raw username into the filter, so `*`, `(` and `)` in it are parsed as filter syntax. ZITADEL's LDAP login had the same bug, with `+` concatenation instead of `Sprintf` (CVE-2026-44671, fixed by wrapping the username in `ldap.EscapeFilter`): no direct password bypass, but enough for unauthenticated blind injection that enumerates users and their attributes.
 
 ## Fix
-`ldap.EscapeFilter` replaces `*`, `(`, `)`, `\` and NUL (and any non-ASCII byte) with `\xx` hex escapes, so the directory compares the username as a literal value. For values that go into a DN, the library's DN escaping is a different function; don't reuse the filter escaper there.
+`ldap.EscapeFilter` replaces `*`, `(`, `)`, `\` and NUL (and any non-ASCII byte) with `\xx` hex escapes, so the directory compares the username as a literal value. For values that go into a DN, use the library's DN escaper, `ldap.EscapeDN`; don't reuse the filter escaper there.
