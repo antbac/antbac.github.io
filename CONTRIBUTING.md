@@ -9,7 +9,7 @@ content/
   languages/<lang>.md               one per language: front matter only (see "Add a new language")
   categories.md                     the lesson categories and their hints (see "Categories")
   lessons/cwe-<id>-<slug>/          one folder per weakness, e.g. lessons/cwe-89-sql-injection/
-    lesson.md                       weakness text: metadata, Summary, Impact, Prevention, Quiz
+    lesson.md                       weakness text: Sources comment, metadata, Summary, Impact, Prevention, Quiz
     python.md, javascript.md, …     the code example for each language, named after its language id
 ```
 
@@ -37,7 +37,7 @@ Text sections (Summary, Impact, Prevention bullets, quiz text, Why, Fix, `memory
 
 Every file in `content/` ends with a single newline and has no trailing spaces or tabs; the build rejects anything else, and the repository's `.editorconfig` sets most editors up to do this for you. Line endings may be LF or CRLF.
 
-HTML comments (`<!-- ... -->`) are stripped before parsing, so you can leave notes for other contributors anywhere in the Markdown (several lessons keep their sources in a comment at the top of `lesson.md`).
+HTML comments (`<!-- ... -->`) are stripped before parsing, so you can leave notes for other contributors anywhere in the Markdown (every `lesson.md` keeps its sources in one at the top; see "Add a new weakness").
 
 ## Edit an existing lesson
 
@@ -139,9 +139,14 @@ Front matter fields (all on one line each):
 
 ## Add a new weakness
 
-Run `node scripts/new-lesson.mjs <id> <slug>`, or create a folder `content/lessons/cwe-<id>-<slug>/` (lowercase, e.g. `cwe-89-sql-injection`) by hand with a `lesson.md` that starts with `# CWE-<id>`, then add an example for every language (see "Add a code example").
+Run `node scripts/new-lesson.mjs <id> <slug>`, or create a folder `content/lessons/cwe-<id>-<slug>/` (lowercase, e.g. `cwe-89-sql-injection`) by hand with a `lesson.md` that starts with a Sources comment and `# CWE-<id>`, then add an example for every language (see "Add a code example").
 
 ```markdown
+<!--
+  Sources:
+  https://cwe.mitre.org/data/definitions/89.html
+  https://... (one line per incident, CVE, library version or document the lesson relies on)
+-->
 # CWE-89
 order: 2
 name: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')
@@ -161,6 +166,8 @@ playground: sqli
 ## Quiz
 Q: ...
 ```
+
+Start `lesson.md` with a `<!-- Sources: ... -->` comment that lists where the lesson's facts come from: the CWE entry, and a URL (or a precise reference such as a library version and file) for every incident, CVE and technical claim, so whoever edits the lesson next can re-check them. When the comment is mainly about the incident in *Impact*, it may open with `Sources for the incident in Impact (<incident>):` instead. The site never shows it. Every lesson has one; the build warns about a `lesson.md` that doesn't start with such a comment, or whose comment lists no `http(s)` URL.
 
 Metadata lines directly under the heading:
 

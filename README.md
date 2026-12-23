@@ -69,7 +69,7 @@ assets/data/content.js           GENERATED from content/ — don't edit by hand
 content/languages/<lang>.md      one file per language: front matter only (name, order, notes)
 content/categories.md            the lesson categories and the "Hint" text for each
 content/lessons/cwe-<id>-<slug>/ one folder per weakness, e.g. cwe-89-sql-injection/
-  lesson.md                      metadata, summary, impact, prevention, quiz
+  lesson.md                      sources comment, metadata, summary, impact, prevention, quiz
   <lang>.md                      the code example for one language (python.md, java.md, …)
 scripts/build.mjs                content/ → assets/data/content.js: reports problems, checks README/index.html, writes the file
 scripts/new-lesson.mjs           creates template files for a new lesson or code example

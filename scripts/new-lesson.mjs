@@ -53,7 +53,13 @@ const categories = fs.existsSync(CATEGORIES)
   ? [...read(CATEGORIES).matchAll(/^##\s+(.+?)\s*$/gm)].map((m) => m[1])
   : [];
 
-const lessonTemplate = `# CWE-${id}
+const lessonTemplate = `<!--
+  Sources:
+  https://cwe.mitre.org/data/definitions/${id}.html
+  (Add a URL, or a precise reference such as a library version and file, for every incident, CVE and
+  technical claim in this lesson. The site never shows this comment; it is for whoever edits the lesson next.)
+-->
+# CWE-${id}
 order: ${Math.max(0, ...orders) + 1}
 name:
 short:

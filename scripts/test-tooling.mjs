@@ -185,6 +185,8 @@ const WARNINGS = [
   ["category no lesson uses", { "content/categories.md": (t) => t + "\n## Unused\nA hint.\n" }, `category "Unused" in content/categories.md is not used`],
   ["missing example", { [G]: null }, "go: no example yet for"],
   ["language without a highlighter keyword list", { "content/languages/rust.md": "---\nid: rust\nname: Rust\n---\n" }, "rust: no keyword list in assets/js/highlight.js"],
+  ["lesson without a Sources comment", { [`${L}/lesson.md`]: (t) => t.replace(/^<!--[\s\S]*?-->\n/, "") }, `no "<!-- Sources: ... -->" comment at the top`],
+  ["Sources comment without a URL", { [`${L}/lesson.md`]: (t) => t.replace(/^(<!--[\s\S]*?-->)/, (c) => c.replace(/https?:\/\//g, "")) }, "the Sources comment lists no http(s) URL"],
   ["index.html description missing a language", { "index.html": sub(" and Go.", ".") }, "index.html meta description does not mention Go"],
 ];
 
@@ -276,6 +278,7 @@ for (const [name, files, expected] of WARNINGS) {
   const lesson = fs.existsSync(tmp(`${dir}/lesson.md`)) ? readTmp(`${dir}/lesson.md`) : "";
   const categories = [...fs.readFileSync(path.join(ROOT, "content/categories.md"), "utf8").matchAll(/^## (.+)$/gm)].map((m) => m[1]);
   check("new-lesson.mjs lists every category in the template", categories.every((c) => lesson.includes(c)), lesson);
+  check("new-lesson.mjs starts lesson.md with a Sources comment", /^<!--\s*Sources:/.test(lesson), lesson);
 
   const b = run("build.mjs");
   for (const expected of [`missing "name"`, `missing "short"`, `missing "category"`, `missing "## summary" section`, "missing code block"]) {

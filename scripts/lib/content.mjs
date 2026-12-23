@@ -257,6 +257,16 @@ function parseOne(file, id) {
   return sections[0];
 }
 
+// Every lesson.md opens with a "<!-- Sources: ... -->" comment (or "Sources for the incident in
+// Impact (...)") listing at least one URL that backs its claims, so a later editor can re-check them.
+// The site never shows it (comments are stripped), so a missing one is a warning, not an error.
+function checkSources(file, id) {
+  const raw = fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+  const m = raw.match(/^<!--\s*(Sources\b[\s\S]*?)-->/);
+  if (!m) warn(`${path.relative(ROOT, file)}: no "<!-- Sources: ... -->" comment at the top; list where the CWE-${id} lesson's facts and incident come from (see CONTRIBUTING.md, "Add a new weakness")`);
+  else if (!/https?:\/\//.test(m[1])) warn(`${path.relative(ROOT, file)}: the Sources comment lists no http(s) URL`);
+}
+
 function buildCwe(s, file) {
   const what = `CWE-${s.id}`;
   checkKeys(s, CWE_META, CWE_SECTIONS, what);
@@ -413,6 +423,7 @@ export function loadContent({ verbose = false } = {}) {
     if (!fs.existsSync(lessonFile)) { err(dir, "missing lesson.md (the weakness text and quiz)"); continue; }
     const s = parseOne(lessonFile, id);
     if (!s) continue;
+    checkSources(lessonFile, id);
     cwes.push(buildCwe(s, lessonFile));
     for (const entry of fs.readdirSync(dir).sort()) {
       if (entry === "lesson.md") continue;
