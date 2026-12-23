@@ -36,7 +36,7 @@ def raw_file(project_id, name):
 ```
 
 ## Why
-`send_from_directory` relies on Werkzeug's `safe_join`, which only checks the text of `name`; its documentation says it doesn't look at symlinks. A member who commits `docs/readme.md` as a link to `/proc/self/environ` and requests `/raw/docs/readme.md` gets the server's environment variables, secrets included.
+`send_from_directory` relies on Werkzeug's `safe_join`, which only checks the text of `name`; its documentation says it doesn't look at symlinks. A member who commits `docs/readme.md` as a link to the app's `/srv/app/.env` and requests `/raw/docs/readme.md` downloads the server's secrets.
 
 ## Fix
 `Path.resolve()` asks the file system to follow every link and returns the real location, so `is_relative_to(root)` checks where the file actually is (an absolute `name` also fails it). Links that stay inside the workspace still work. An attacker who can change the checkout at the very moment of the request could still swap a link between the check and `send_file`, so update workspaces somewhere else and swap them in whole.

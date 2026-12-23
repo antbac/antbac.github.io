@@ -46,7 +46,7 @@ func rawFile(w http.ResponseWriter, r *http.Request) {
 ```
 
 ## Why
-`filepath.IsLocal` is purely lexical: it checks the string, not the file system. `http.ServeFile` then opens the joined path and follows any symlink in it, so a committed link `notes.txt -> /proc/self/environ` serves the process environment.
+`filepath.IsLocal` is purely lexical: it checks the string, not the file system. `http.ServeFile` then opens the joined path and follows any symlink in it, so a committed link `notes.txt -> /srv/app/.env` serves the app's secrets.
 
 ## Fix
 `os.Root` (Go 1.24+) resolves the path one component at a time, relative to an open directory handle, and fails if `..` or any symlink would leave the root (absolute links are rejected outright). Because the check happens during the open itself, there is no gap in which a link could be swapped.
