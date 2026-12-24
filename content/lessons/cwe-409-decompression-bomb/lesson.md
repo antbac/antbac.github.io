@@ -13,7 +13,11 @@
   https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/zip/ZipEntry.html#getSize() (-1 if not known)
   https://learn.microsoft.com/dotnet/api/system.xml.xmlreadersettings.maxcharactersindocument
   https://pillow.readthedocs.io/en/stable/reference/Image.html (Image.MAX_IMAGE_PIXELS, DecompressionBombWarning / DecompressionBombError)
+  https://github.com/python-pillow/Pillow/blob/main/src/PIL/Image.py (MAX_IMAGE_PIXELS = 1024*1024*1024 // 4 // 3 = 89,478,485; _decompression_bomb_check warns above it and raises DecompressionBombError only above 2 * MAX_IMAGE_PIXELS)
+  https://nvd.nist.gov/vuln/detail/CVE-2026-21441 (urllib3 >= 1.22, < 2.6.3 decompressed redirect response bodies regardless of read limits; fixed in 2.6.3, January 2026)
+  https://github.com/dotnet/runtime/blob/main/src/libraries/System.IO.Compression/src/System/IO/Compression/ZipArchiveEntry.cs (GetDataDecompressor caps an entry's inflated output at its declared uncompressed size; same in release/6.0)
   Ratios measured locally: 1 GiB of zeros compresses with gzip -9 to 1,042,069 bytes (about 1030:1). All snippets except C# were run against that file.
+  PNG figure measured locally: the zlib -9 stream for a 100,000 x 100,000 1-bit greyscale image of zeros (100,000 rows of filter byte + 12,500 bytes) is 1,215,047 bytes; an RGBA image of the same size cannot compress below about 39 MB.
 -->
 # CWE-409
 order: 48
@@ -22,11 +26,11 @@ short: Decompression Bomb
 category: Info & Resources
 
 ## Summary
-Compression works by describing repetition: instead of a million zeros, the file says "zero, repeated a million times". That is wonderful for bandwidth and terrible for a server that limits what it *receives* but not what it *unpacks*. A **decompression bomb** is a small compressed input that expands into something enormous. With plain gzip or ZIP (DEFLATE) the ratio tops out at about 1,032 to 1, so 1 MB of upload becomes about 1 GB in memory or on disk. Cleverer formats go much further: nested archives (the famous `42.zip`), or a ZIP whose entries all point at the same compressed data, which in David Fifield's 2019 construction turns 46 MB into 4.5 petabytes.
+Compression works by describing repetition: instead of a million zeros, the file says "zero, repeated a million times". That is wonderful for bandwidth and terrible for a server that limits what it *receives* but not what it *unpacks*. A **decompression bomb** is a small compressed input that expands into something enormous. With plain gzip or ZIP (DEFLATE) the ratio tops out at about 1,032 to 1, so 1 MB of upload becomes about 1 GB in memory or on disk. Cleverer constructions go much further: nested archives (the famous `42.zip`), or a ZIP whose entries overlap so that they all reuse the same compressed data, which in David Fifield's 2019 construction turns 46 MB into 4.5 petabytes.
 
-The weakness is in code that trusts the *compressed* size to bound the work. The typical shapes are: a request body sent with `Content-Encoding: gzip` and decompressed in one call after a 1 MB upload limit was checked; an archive upload (ZIP, `.tar.gz`, but also `.docx`, `.xlsx`, `.jar` and `.apk`, which are ZIP files) extracted entry by entry; and an image whose file is small but whose pixels are not (a 100,000 × 100,000 PNG of one colour is a few megabytes and needs 40 GB once decoded). Checks that read the *declared* sizes from archive headers don't help, because the attacker wrote those headers.
+The weakness is in code that trusts the *compressed* size to bound the work. The typical shapes are: a request body sent with `Content-Encoding: gzip` and decompressed in one call after a 1 MB upload limit was checked; an archive upload (ZIP, `.tar.gz`, but also `.docx`, `.xlsx`, `.jar` and `.apk`, which are ZIP files) extracted entry by entry; and an image whose file is small but whose pixels are not (a 100,000 × 100,000 one-bit PNG of a single colour is about 1.2 MB, and a decoder that expands it to 4 bytes per pixel needs 40 GB). Checks that read the *declared* sizes from archive headers can't be relied on by themselves, because the attacker wrote those headers.
 
-It isn't only servers. HTTP clients decompress responses automatically, so a client that downloads from a URL it doesn't control (a webhook, a feed reader, a crawler) is the one that unpacks the bomb.
+It isn't only servers. Many HTTP clients decompress responses automatically, so a client that downloads from a URL it doesn't control (a webhook, a feed reader, a crawler) is the one that unpacks the bomb.
 
 ## Impact
 Mostly denial of service: one request can exhaust a worker's memory, block an event loop or a thread for seconds, or fill the disk so that logging, the database and everything else on the machine fail with it. Because the attacker sends very little, ordinary bandwidth limits and request-size limits do nothing to slow them down.
@@ -36,8 +40,8 @@ Real cases are steady and recent. In December 2025, urllib3, the HTTP library un
 ## Prevention
 - Limit the **decompressed** size, separately from the upload size, and enforce it while decompressing: read through a counting or limiting stream (`io.LimitReader`, `max_length`, `maxOutputLength`, `readNBytes`) and stop as soon as the limit is passed. Never decompress everything first and measure afterwards.
 - For archives, count the bytes you actually write, not the sizes in the headers, and also limit the number of entries and the total across all entries. Refuse nested archives unless you really need them, and then limit the depth.
-- Check image dimensions before decoding (most libraries can read just the header) and refuse anything larger than the feature needs; in Python, Pillow's `Image.MAX_IMAGE_PIXELS` does this for you, so don't set it to `None`.
-- Don't accept `Content-Encoding` on request bodies unless an endpoint needs it, and keep HTTP client libraries patched; urllib3 2.6.0 or later, for example.
+- Check image dimensions before decoding (most libraries can read just the header) and refuse anything larger than the feature needs; in Python, Pillow's `Image.MAX_IMAGE_PIXELS` check helps, but by default it only warns above about 89 million pixels and raises an error above twice that (about 179 million), so set your own limit for what the feature needs and never set it to `None`.
+- Don't accept `Content-Encoding` on request bodies unless an endpoint needs it, and keep HTTP client libraries patched; urllib3 2.6.3 or later, for example, which also stops it inflating the bodies of redirect responses it doesn't need (CVE-2026-21441).
 - Do the unpacking where a failure is cheap: a background job or container with its own memory, disk and time limits, rather than the web process that serves everyone else.
 
 ## Quiz
