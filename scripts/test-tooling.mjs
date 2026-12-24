@@ -13,7 +13,7 @@
 //     folder or language file, a broken categories.md, ...) fails the build with its error message
 //     and leaves content.js untouched (BROKEN and SCENARIOS: one case per error the validator reports);
 //   - each kind of gap (a missing example, a quiz question without an explanation, an unused
-//     category, ...) produces its warning without failing the build (WARNINGS);
+//     category or payload lab, ...) produces its warning without failing the build (WARNINGS);
 //   - the README totals and language-list drift warnings still fire;
 //   - new-lesson.mjs creates a template the build rejects until it is filled in, and never
 //     overwrites a file;
@@ -183,6 +183,7 @@ const WARNINGS = [
   ["Secure code without a +++ line", { [`${L}/python.md`]: (t) => t.replace(/^\+\+\+ /gm, "") }, `secure code has no "+++ " highlighted lines`],
   ["quiz question without an explanation", { [`${L}/lesson.md`]: (t) => t.replace(/^>.*\n/m, "") }, `has no "> " explanation`],
   ["category no lesson uses", { "content/categories.md": (t) => t + "\n## Unused\nA hint.\n" }, `category "Unused" in content/categories.md is not used`],
+  ["payload lab no lesson uses", { [`${L}/lesson.md`]: sub("playground: sqli\n", "") }, `payload lab "sqli" in assets/js/playgrounds.js is not used by any lesson`],
   ["missing example", { [G]: null }, "go: no example yet for"],
   ["language without a highlighter keyword list", { "content/languages/rust.md": "---\nid: rust\nname: Rust\n---\n" }, "rust: no keyword list in assets/js/highlight.js"],
   ["lesson without a Sources comment", { [`${L}/lesson.md`]: (t) => t.replace(/^<!--[\s\S]*?-->\n/, "") }, `no "<!-- Sources: ... -->" comment at the top`],

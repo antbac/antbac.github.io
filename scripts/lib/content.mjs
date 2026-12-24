@@ -467,6 +467,10 @@ export function loadContent({ verbose = false } = {}) {
   for (const c of categories) {
     if (!cwes.some((x) => x.category === c.name)) warn(`category "${c.name}" in content/categories.md is not used by any lesson`);
   }
+  // A lab no lesson names is never shown (and never exercised by scripts/smoke.mjs).
+  for (const id of PLAYGROUNDS || []) {
+    if (!cwes.some((x) => x.playground === id)) warn(`payload lab "${id}" in assets/js/playgrounds.js is not used by any lesson; set playground: ${id} in a lesson.md`);
+  }
 
   return { cwes, categories, languages, errors, warnings };
 }

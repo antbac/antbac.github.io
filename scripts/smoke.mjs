@@ -11,8 +11,8 @@
 // It checks: home, progress and about pages; every lesson in every language that has an
 // example (code lines, marked lines, quiz and payload lab are present); that solving an
 // exercise, the quiz, the pager links and the progress table work on one lesson; and that the
-// home page category filter, search and language picker, the lesson language tabs, a payload
-// lab preset and the theme toggle respond. Nothing is written to the repository.
+// home page category filter, search and language picker, the lesson language tabs, every preset
+// of every payload lab and the theme toggle respond. Nothing is written to the repository.
 
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -129,6 +129,26 @@ if (cLab && labLangs.length > 1) {
   if (!(await page.locator("[data-lab-vv]").innerText()).trim()) fail(current, "payload lab shows no verdict after picking a preset");
 }
 
+// Every payload lab that a lesson uses: each preset fills both panes and both verdicts. A lab's
+// run() is only called when a learner types or picks a preset, so an exception or empty result
+// for one input (caught by the pageerror listener above) would otherwise go unnoticed.
+for (const id of new Set(C.cwes.map((c) => c.playground).filter(Boolean))) {
+  const c = C.cwes.find((x) => x.playground === id);
+  const l = C.languages.find((x) => x.examples[c.id]);
+  if (!l) continue;
+  await visit(`#/cwe/${c.id}/${l.id}`);
+  const presets = page.locator("[data-lab] [data-preset]");
+  const n = await presets.count();
+  if (!n) fail(current, `payload lab "${id}" has no presets`);
+  for (let i = 0; i < n; i++) {
+    const preset = await presets.nth(i).getAttribute("data-preset");
+    await presets.nth(i).click();
+    for (const sel of ["[data-lab-vuln]", "[data-lab-sec]", "[data-lab-vv]", "[data-lab-sv]"]) {
+      if (!(await page.locator(`[data-lab] ${sel}`).innerText()).trim()) fail(current, `payload lab "${id}": ${sel} is empty for preset ${JSON.stringify(preset)}`);
+    }
+  }
+}
+
 // Theme toggle
 const theme = await page.evaluate(() => document.documentElement.dataset.theme);
 await page.click("#theme-toggle");
@@ -142,4 +162,4 @@ if (failures.length) {
   console.error(`\n${failures.length} problem(s) found.`);
   process.exit(1);
 }
-console.log(`OK: 3 pages and ${pages} lesson pages rendered without errors; exercise, quiz, pager, progress, filters, language switching, payload lab and theme toggle work.`);
+console.log(`OK: 3 pages and ${pages} lesson pages rendered without errors; exercise, quiz, pager, progress, filters, language switching, payload labs (every preset) and theme toggle work.`);
