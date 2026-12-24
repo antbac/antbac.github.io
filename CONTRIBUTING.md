@@ -25,7 +25,7 @@ Every lesson file has the same `# CWE-<id>` heading as its folder (as its first 
    ```
 
    It fails with the file and the reason if something is malformed, warns about gaps (such as a CWE with no example in some language — add `--verbose` to list each missing file), and regenerates `assets/data/content.js`. When you add a lesson or example, also update the "N lessons, M interactive exercises" totals in `README.md`; the build warns when they don't match.
-3. Preview: `node scripts/serve.mjs` (or `npm start`, or `python3 -m http.server 8000`), then open <http://localhost:8000/#/cwe/89/python> (any `#/cwe/<id>/<lang>`). Try *Spot the bug*, the quiz and, where present, the payload lab. Optionally run `node scripts/smoke.mjs`, which loads every lesson in every language in a headless browser and reports page errors and broken quizzes or navigation (needs Playwright once: `npm install --no-save --no-package-lock playwright@1.63.0 && npx playwright install chromium`). CI runs it on every push and pull request anyway.
+3. Preview: `node scripts/serve.mjs` (or `npm start`, or `python3 -m http.server 8000`), then open <http://localhost:8000/#/cwe/89/python> (any `#/cwe/<id>/<lang>`). Try *Spot the bug*, the quiz and, where present, the payload lab. Optionally run `node scripts/smoke.mjs`, which loads every lesson in every language in a headless browser and reports page errors and broken quizzes, payload labs or navigation (needs Playwright once: `npm install --no-save --no-package-lock playwright@1.63.0 && npx playwright install chromium`). CI runs it on every push and pull request anyway.
 4. Before committing, `npm test` (no install needed) runs the same checks as CI's check job: `node scripts/build.mjs --check` and the tooling self-test.
 5. Commit the Markdown **and** the regenerated `assets/data/content.js` together. CI runs `node scripts/build.mjs --check`, which fails if they don't match, and the smoke test. Never edit `content.js` by hand.
 
@@ -204,6 +204,29 @@ Follow the user input. Where does it get glued into something another interprete
 ```
 
 Hints are plain text (Markdown would be shown literally, so the build rejects it). To add a category, add a heading and hint here, then use the exact name in `category:`. The build fails on a lesson whose category isn't listed and warns about a listed category no lesson uses. The order of the filter chips on the home page follows the lesson `order`, not this file.
+
+## Change the site's code
+
+The site itself is four plain scripts with no modules, bundler or dependencies. `index.html` loads them in this order, and each one sets a global that the later ones read, so keep the order:
+
+1. `assets/data/content.js` (generated) sets `window.SCA_CONTENT`: `{ generated, cwes, categories, languages }`, where each language's `examples` maps a CWE id to its example.
+2. `assets/js/highlight.js` sets `window.SCAHighlight`: `highlight(code, langId)` (one HTML string per line) and `escapeHtml(text)`.
+3. `assets/js/playgrounds.js` sets `window.SCAPlaygrounds`: one payload lab per id (see "Add a payload lab").
+4. `assets/js/app.js` reads the three globals and renders the page for the current hash into `<main id="app">`: `#/` (lessons), `#/progress`, `#/about` and `#/cwe/<id>/<lang>` (`#/cwe/<id>` uses the learner's chosen language). Progress and the chosen language are kept in `localStorage` under keys starting with `sca.v1.`; renaming them would reset every learner's progress.
+
+Styles are in `assets/css/styles.css`. After changing any of these, preview the site and run `node scripts/smoke.mjs`; the build and the self-test also read the lab ids and highlighter languages from the two scripts, so run `npm test` as well.
+
+### Add a payload lab
+
+A lab is an object in `assets/js/playgrounds.js` that simulates how the vulnerable and the secure code would treat what the learner types. It never executes the input. `setupLab()` in `assets/js/app.js` uses these properties:
+
+- `title`: the heading (plain text).
+- `intro`: one sentence under the heading. It is inserted as HTML, so it may use tags such as `<code>`, but it must never contain input.
+- `label`: the name of the input field (plain text).
+- `presets`: example inputs shown as buttons, harmless ones first. The second one (or the first, if there is only one) fills the field when the page opens.
+- `run(input)`: called on every keystroke and preset click. It returns `{ vulnerable, secure, vulnerableVerdict, secureVerdict }`. `vulnerable` and `secure` are HTML for the two panes, so pass the input through `esc()` before putting it in them. `vulnerableVerdict` is `{ bad, text }`, where `bad: true` shows the verdict as an attack that works. `secureVerdict` is `{ text }` and is always shown as safe. Both texts are plain text.
+
+Register the lab under a short id in the `window.SCAPlaygrounds = { ... }` line at the end of the file. Keep that line as it is (on one line, `id: object` or a bare name), because the build and the self-test read the ids from it. Then add the id to the `playground` row in "Add a new weakness" (the self-test checks that the list there matches) and set `playground: <id>` in the lesson's `lesson.md`. The build warns about a lab that no lesson uses, and `node scripts/smoke.mjs` clicks every preset of every lab and fails if one throws or leaves a pane or verdict empty.
 
 ## Quality bar
 

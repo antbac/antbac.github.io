@@ -1,5 +1,9 @@
 // Interactive "payload playgrounds". Nothing here executes attacker input: each playground
 // *models* how the vulnerable and the secure code would interpret it, and explains the result.
+// Each lab is { title, intro, label, presets, run(input) }, where run() returns
+// { vulnerable, secure, vulnerableVerdict: { bad, text }, secureVerdict: { text } }; app.js
+// (setupLab) renders it. CONTRIBUTING.md ("Add a payload lab") describes each property; the ids
+// in the window.SCAPlaygrounds line at the end are read by the build, so keep it on one line.
 (function () {
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
