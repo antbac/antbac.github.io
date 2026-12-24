@@ -21,7 +21,7 @@ Picture a very literal assistant. You hand them a postcard and say "read me the 
 
 Walk-through: a server supports a "keep-alive" message where the client sends some text plus its length, and the server echoes it back. A normal client sends `length=4, text="bird"` and gets `bird` back. The attacker sends `length=65535, text="bird"`. The server copies 65,535 bytes starting at `bird`, which is 4 bytes of payload and about 64 KB of whatever was nearby on the heap, and sends it all back. ([xkcd 1354](https://xkcd.com/1354/) tells this exact story in six panels.) Other common shapes: an off-by-one loop (`i <= len`), a negative index from a signed integer, a length field in a file format, and a string missing its `\0` handed to `strlen`.
 
-In Java, C#, Python, JavaScript and Go the runtime refuses to read outside an array. The same mistake still leaks data in a different way: if you reuse a buffer and send back more bytes than you filled, the extra bytes are left over from the previous user.
+In Java, C#, Python, JavaScript and Go the runtime refuses to read outside an array. The same mistake still leaks data in a different way: if you reuse a buffer and send back more bytes than you filled, the extra bytes are left over from the previous user. Think of a meeting-room whiteboard nobody wipes: you never write outside its frame, but whoever reads "the whole board" also gets the last meeting's layoff plans. Go adds its own twist: a slice can be resliced up to its *capacity*, not just its length, so `packet[2:2+claimed]` can reach into the unused tail of a pooled buffer without any panic.
 
 ## Impact
 Confidentiality, mostly, and quietly. The attacker reads secrets that happen to sit next to the buffer: session cookies, passwords, private keys. A read doesn't change anything, so it leaves no crash, no corrupted data and usually no log line. Leaked pointers are valuable too: one address tells the attacker where code and data live, which defeats ASLR and turns a separate write bug into a working exploit. If the read wanders into unmapped memory, the process crashes instead.
@@ -55,6 +55,12 @@ Q: A Java echo server reads into a 64 KB `scratch` array that it reuses for ever
 - [x] No: if fewer than `claimed` bytes arrived, the rest of `scratch` still holds the previous connection's data, and it gets echoed back
 - [ ] Yes, as long as `in.read` doesn't throw, because a short read would raise an `EOFException`
 > Bounds checking stops reads outside the array, not reads of stale data inside it. The leaked bytes are exactly what Heartbleed leaked, just from inside a Java array instead of from the heap next to it. And `read` doesn't throw on a short read: it returns how many bytes it got, which this code ignores. Read exactly what arrived (`readNBytes`), check it matches the declared length, and don't share scratch buffers between users.
+
+Q: A Go server reads into a pooled 64 KB buffer, takes `packet := buf[:n]`, and echoes `packet[2:2+claimed]`. A client sends 4 payload bytes but claims 4,096. What happens?
+- [ ] The slice expression panics, because `2+claimed` is larger than `len(packet)`
+- [ ] Go zeroes the part of a buffer past `n` on every `Read`, so the client gets 4 bytes of data and 4,092 zeros
+- [x] The client gets 4,096 bytes back: the bounds check compares against `cap(packet)`, which is still 64 KB, so the rest is whatever the buffer's previous user left in it
+> Reslicing is allowed up to a slice's capacity, and `buf[:n]` only shortens the length. So no panic happens. `Read` writes the bytes it received and leaves the rest of the buffer alone, so the tail still holds the last connection's data. Check `claimed` against `len(packet) - 2`, and write `buf[:n:n]` so the capacity shrinks too and any over-reach panics instead of leaking.
 
 Q: `int sum = 0; for (int i = 0; i <= n; i++) sum += a[i];` where `a` holds `n` ints. What's wrong?
 - [ ] Nothing: `<=` makes sure the last element is included
