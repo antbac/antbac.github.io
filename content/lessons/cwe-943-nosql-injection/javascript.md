@@ -38,7 +38,7 @@ app.post("/reset-password", async (req, res) => {
 ```
 
 ## Why
-`express.json()` parses `{"token": {"$ne": null}}` into an object, and the driver passes it on as the operator "not null": the first user with a pending reset gets the attacker's password. `{"$regex": "^a"}` lets them read a token one character at a time instead.
+`express.json()` parses `{"token": {"$ne": null}}` into an object, and the driver passes it on as the operator "not null": the first user with a pending reset gets the attacker's password. On an endpoint that only checks a token, `{"$regex": "^a"}` lets them read it one character at a time instead.
 
 ## Fix
 The `typeof` check runs when the request arrives, unlike a TypeScript `as string`, so only a real, non-empty string reaches `findOne`. With Mongoose, also set `mongoose.set("sanitizeFilter", true)` as a safety net.
