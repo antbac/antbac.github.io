@@ -47,30 +47,30 @@ LDAP injection keeps turning up in identity and network products. In 2026, ZITAD
 ## Quiz
 Q: Which characters must be escaped in a value placed inside an LDAP search filter?
 - [ ] `'` and `"`, as in SQL
-- [x] `*`, `(`, `)`, `\` and the NUL byte
 - [ ] `,`, `+`, `=` and `;`
-> RFC 4515 makes these five special in filters; they become `\2a`, `\28`, `\29`, `\5c` and `\00`. The comma, plus, equals and semicolon are special in distinguished names, which have their own escaping rules.
+- [x] `*`, `(`, `)`, `\` and the NUL byte
+> RFC 4515 makes these five special in filters; they become `\2a`, `\28`, `\29`, `\5c` and `\00`. Quotes mean nothing to an LDAP filter, so SQL habits don't carry over. The comma, plus, equals and semicolon are special in distinguished names, which have their own escaping rules.
 
 Q: A login form builds `(&(objectClass=person)(uid=` + username + `))` and binds with the supplied password, so the attacker still needs a real password. What can they still do by typing `adm*` and similar values?
-- [ ] Nothing: without the password the injection has no effect
 - [x] Learn which account names exist, a character at a time, from differences in the error message or response time
+- [ ] Nothing: without the password the injection has no effect
 - [ ] Read the password hashes directly from the response
-> The wildcard turns the lookup into a yes/no question. Any observable difference between "found an entry" and "found nothing" becomes an oracle, the blind LDAP injection behind advisories such as ZITADEL's CVE-2026-44671.
+> The wildcard turns the lookup into a yes/no question, like a game of 20 Questions the directory can't refuse to play. Any observable difference between "found an entry" and "found nothing" becomes an oracle, the blind LDAP injection behind advisories such as ZITADEL's CVE-2026-44671. "No effect" ignores that oracle, and a login form doesn't echo directory attributes back, so the hashes stay where they are.
 
 Q: An app checks group membership with `(&(cn=` + group + `)(member=` + userDn + `))`, where `group` comes from the request. What does the group name `*` do?
 - [ ] It causes a syntax error, so access is denied
 - [x] It matches any group the user belongs to, so the check passes for every user who is in at least one group
 - [ ] It matches only a group literally named `*`
-> Unescaped, `*` is a wildcard: `(cn=*)` matches every group. Escaped as `\2a`, it would search for a group literally named `*` and find none.
+> Unescaped, `*` is a wildcard: `(cn=*)` is perfectly valid syntax and matches every group, so there's no error to save you. Only escaped, as `\2a`, does it search for a group literally named `*` and find none.
 
 Q: Which Java call keeps the username out of the filter syntax?
 - [ ] `ctx.search(base, "(uid=" + username.trim() + ")", controls)`
-- [x] `ctx.search(base, "(uid={0})", new Object[] { username }, controls)`
 - [ ] `ctx.search(base, String.format("(uid=%s)", username), controls)`
+- [x] `ctx.search(base, "(uid={0})", new Object[] { username }, controls)`
 > JNDI replaces `{0}` with the argument after escaping it for the filter, the LDAP equivalent of a prepared statement. Trimming or `String.format` still splices raw input into the filter text.
 
 Q: An application builds a DN as `"uid=" + username + ",ou=people,dc=example,dc=com"`. Is filter escaping the right fix?
-- [ ] Yes, filter escaping makes any string safe for LDAP
 - [x] No, a value inside a DN needs DN escaping (RFC 4514), which handles characters such as `,` `+` `=` that filter escaping leaves alone
+- [ ] Yes, filter escaping makes any string safe for LDAP
 - [ ] No, DNs can't be injected
-> A username like `x,ou=admins` adds a new component to an unescaped DN. Each part of LDAP has its own syntax, so escape for the place the value goes: ldap3 `escape_rdn()` for DNs, `escape_filter_chars()` for filters.
+> A username like `x,ou=admins` adds a new component to an unescaped DN, so DNs certainly can be injected, and filter escaping passes that comma straight through. Each part of LDAP has its own syntax, so escape for the place the value goes: ldap3 `escape_rdn()` for DNs, `escape_filter_chars()` for filters.
