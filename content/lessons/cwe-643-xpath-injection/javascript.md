@@ -32,4 +32,4 @@ app.get("/track", (req, res) => {
 The template literal splices the raw query parameters into the XPath text, so a `'` in `email` ends the string and `x' or '1'='1` turns the predicate into "true": `select1` returns the first order in the file, whoever it belongs to.
 
 ## Fix
-`xpath.parse` compiles a constant expression once, and `select1` supplies the values through `variables`, so `$id` and `$email` are compared as plain strings and are never parsed. The type check rejects `?email[]=a&email[]=b`, which Express turns into an array rather than a string.
+`xpath.parse` compiles a constant expression once, and `select1` supplies the values through `variables`, so `$id` and `$email` are compared as plain strings and are never parsed. The type check rejects a repeated parameter such as `?email=a&email=b`, which Express turns into an array rather than a string.
