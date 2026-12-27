@@ -2,6 +2,13 @@
 
 All lesson content is plain Markdown in `content/`; the site reads it from the generated `assets/data/content.js`.
 
+Read "Workflow" and "Text and file rules" first, then the section for what you want to do:
+
+- Lessons: [edit one](#edit-an-existing-lesson), [add one](#add-a-new-weakness), [add a code example](#add-a-code-example), [add a category](#categories)
+- [Add a language](#add-a-new-language)
+- Site code: [how it fits together](#change-the-sites-code), [add a payload lab](#add-a-payload-lab)
+- [Build scripts, validation and CI](#change-the-tooling)
+
 ## Where things live
 
 ```
@@ -29,15 +36,22 @@ Every lesson file has the same `# CWE-<id>` heading as its folder (as its first 
 4. Before committing, `npm test` (no install needed) runs the same checks as CI's check job: `node scripts/build.mjs --check` and the tooling self-test.
 5. Commit the Markdown **and** the regenerated `assets/data/content.js` together. CI runs `node scripts/build.mjs --check`, which fails if they don't match, and the smoke test. Never edit `content.js` by hand.
 
-## Changing the tooling
+## Text and file rules
 
-The validation rules this file describes live in `scripts/lib/content.mjs`, which reads `content/` and returns the site's data with every error and warning; `scripts/build.mjs` is the command around it, which reports them, warns when `README.md` or `index.html` no longer match the content, and writes `assets/data/content.js`. The templates live in `scripts/new-lesson.mjs`, and the static server used by `scripts/serve.mjs` and `scripts/smoke.mjs` in `scripts/lib/server.mjs`. `package.json` has no dependencies, only short names for these commands; its `test` script must run the same commands as the check job in `.github/workflows/check.yml` (the self-test compares them), so change both together. What the scripts share lives in `scripts/lib/project.mjs`: the repository paths, the lists of allowed fields and sections (`CWE_META`, `EXAMPLE_SECTIONS`, …), and the code that reads the payload lab ids from `assets/js/playgrounds.js`, the highlighter languages from `assets/js/highlight.js` and the pinned Playwright version from `.github/workflows/check.yml`. To allow a new field or section, add it there (and document it here). After changing any of these, run `node scripts/test-tooling.mjs` (no dependencies; CI runs it too). It works on a temporary copy of the repository and checks that each kind of malformed content still fails the build with its message, that the drift warnings still fire, that the scaffolding script still works, that the field tables, section headings, payload lab ids and highlighter languages in this file match what `scripts/lib/project.mjs` and `assets/js/` define (so a new field, lab or language must be documented here too), and that the repository paths mentioned in `README.md` and this file exist. When you add a new validation rule, add a case for it there: an error that one file edit triggers goes in `BROKEN`, one that needs a new, renamed or deleted file (or several edits) in `SCENARIOS`, and a warning in `WARNINGS`. If you rename or move a file, the last check points out any doc that still names the old path. To upgrade Playwright for the smoke test, change the version in `.github/workflows/check.yml` and in the install commands in `README.md` and this file; the self-test fails until they agree.
+These apply to every file in `content/`; the build rejects what breaks them, unless noted.
 
-Text sections (Summary, Impact, Prevention bullets, quiz text, Why, Fix, `memoryNote`) support a small subset of Markdown, rendered by `inline()` in `assets/js/app.js`: `` `inline code` ``, `**bold**`, `*italic*`, `[text](https://…)` links, and a blank line to start a new paragraph. Nothing else (no lists inside paragraphs, no relative links, no HTML). The build rejects an unclosed `` ` `` or `**` within a paragraph and links that aren't absolute `http(s)` URLs, since those would show up literally on the site. `context` is shown as plain text, so the build rejects Markdown in it.
+**Text** (Summary, Impact, Prevention bullets, quiz text, Why, Fix, `memoryNote`) supports a small subset of Markdown:
 
-Every file in `content/` ends with a single newline and has no trailing spaces or tabs; the build rejects anything else, and the repository's `.editorconfig` sets most editors up to do this for you. Line endings may be LF or CRLF.
+- `` `inline code` ``, `**bold**`, `*italic*` and `[text](https://…)` links (absolute `http(s)` URLs only).
+- A blank line starts a new paragraph; other line breaks become spaces.
+- Nothing else: no lists, headings, quotes, tables or code blocks inside the text. HTML tags are not rejected, but they show up literally.
+- Close every `` ` `` and `**` in the paragraph that opens it, and don't put a bare `*` inside bold text (inside `` `code` `` it is fine).
 
-HTML comments (`<!-- ... -->`) are stripped before parsing, so you can leave notes for other contributors anywhere in the Markdown (every `lesson.md` keeps its sources in one at the top; see "Add a new weakness").
+`context` and the category hints are plain text, without any Markdown.
+
+**Files** end with a single newline and have no trailing spaces or tabs; the repository's `.editorconfig` sets most editors up to do this for you. Line endings may be LF or CRLF.
+
+**HTML comments** (`<!-- ... -->`) are stripped before parsing, so you can leave notes for other contributors anywhere outside a code block (every `lesson.md` keeps its sources in one at the top; see "Add a new weakness"). Inside a code block they would vanish from the example, so the build rejects them there, as it does a comment that is never closed.
 
 ## Edit an existing lesson
 
@@ -214,7 +228,7 @@ The site itself is four plain scripts with no modules, bundler or dependencies. 
 3. `assets/js/playgrounds.js` sets `window.SCAPlaygrounds`: one payload lab per id (see "Add a payload lab").
 4. `assets/js/app.js` reads the three globals and renders the page for the current hash into `<main id="app">`: `#/` (lessons), `#/progress`, `#/about` and `#/cwe/<id>/<lang>` (`#/cwe/<id>` uses the learner's chosen language). Progress and the chosen language are kept in `localStorage` under keys starting with `sca.v1.`; renaming them would reset every learner's progress.
 
-Styles are in `assets/css/styles.css`. After changing any of these, preview the site and run `node scripts/smoke.mjs`; the build and the self-test also read the lab ids and highlighter languages from the two scripts, so run `npm test` as well.
+Styles are in `assets/css/styles.css`. After changing any of these, preview the site and run `node scripts/smoke.mjs`. Run `npm test` as well: the build and the self-test read the lab ids, the highlighter languages and the text renderer (`inline()` in `assets/js/app.js`) from these scripts.
 
 ### Add a payload lab
 
@@ -227,6 +241,26 @@ A lab is an object in `assets/js/playgrounds.js` that simulates how the vulnerab
 - `run(input)`: called on every keystroke and preset click. It returns `{ vulnerable, secure, vulnerableVerdict, secureVerdict }`. `vulnerable` and `secure` are HTML for the two panes, so pass the input through `esc()` before putting it in them. `vulnerableVerdict` is `{ bad, text }`, where `bad: true` shows the verdict as an attack that works. `secureVerdict` is `{ text }` and is always shown as safe. Both texts are plain text.
 
 Register the lab under a short id in the `window.SCAPlaygrounds = { ... }` line at the end of the file. Keep that line as it is (on one line, `id: object` or a bare name), because the build and the self-test read the ids from it. Then add the id to the `playground` row in "Add a new weakness" (the self-test checks that the list there matches) and set `playground: <id>` in the lesson's `lesson.md`. The build warns about a lab that no lesson uses, and `node scripts/smoke.mjs` clicks every preset of every lab and fails if one throws or leaves a pane or verdict empty.
+
+## Change the tooling
+
+Everything is in `scripts/` and runs on Node alone (only `scripts/smoke.mjs` needs Playwright). `package.json` has no dependencies, only short names for the commands.
+
+| File | What it holds |
+|---|---|
+| `scripts/lib/content.mjs` | The validation rules this file describes: reads `content/` and returns the site's data with every error and warning |
+| `scripts/lib/project.mjs` | What the scripts share: repository paths, the allowed fields and sections (`CWE_META`, `EXAMPLE_SECTIONS`, …), and what is read from other files: payload lab ids, highlighter languages, the site's text renderer `inline()` and the pinned Playwright version |
+| `scripts/lib/server.mjs` | The static server used by `scripts/serve.mjs` and `scripts/smoke.mjs` |
+| `scripts/build.mjs` | The build command: reports the problems found, warns when `README.md` or `index.html` no longer match the content, writes `assets/data/content.js` |
+| `scripts/new-lesson.mjs` | The templates for new lessons and examples |
+| `scripts/test-tooling.mjs` | The self-test for all of the above |
+
+After changing any of these, run `npm test`. The self-test works on a temporary copy of the repository, needs nothing installed, and also fails when this file or `README.md` no longer matches the code (fields, sections, lab ids, highlighter languages, repository paths, Playwright version). Common changes:
+
+- **New field or section:** add it to the list in `scripts/lib/project.mjs`, use it in `scripts/lib/content.mjs`, and document it here.
+- **New validation rule:** add it to `scripts/lib/content.mjs` and a case for it to `scripts/test-tooling.mjs`: an error that one file edit triggers goes in `BROKEN`, one that needs a new, renamed or deleted file (or several edits) in `SCENARIOS`, and a warning in `WARNINGS`.
+- **New command in CI's check job** (`.github/workflows/check.yml`): add it to the `test` script in `package.json` too; the two must match.
+- **Playwright upgrade:** change the version in `.github/workflows/check.yml`, the install commands in `README.md` and this file, and the comment in `scripts/smoke.mjs`.
 
 ## Quality bar
 

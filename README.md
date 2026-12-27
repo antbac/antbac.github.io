@@ -24,9 +24,20 @@ node scripts/build.mjs --check   # validate only; fails if content.js is stale o
 node scripts/build.mjs --verbose # either mode: list every missing example file, not one line per language
 ```
 
-Any current Node.js works (CI uses Node 22); there is nothing to install. `package.json` declares no dependencies; it only gives these commands short names, so `npm run build`, `npm run check`, `npm test` (the content check plus the tooling self-test below, exactly what CI's check job runs), `npm run smoke`, `npm start` (the local preview) and `npm run new-lesson -- <args>` work too. You never need `npm install` for them. The build fails with a file name and a reason when content is malformed (a missing, misspelled or repeated field or heading, sections out of order, a wrong `>>>`/`+++` marker, a broken quiz line, Markdown the site would show literally, trailing whitespace or code indented the wrong way, and so on; [CONTRIBUTING.md](CONTRIBUTING.md) lists the rules), and warns about gaps such as missing examples or a README/`index.html` language list or lesson total that no longer matches the content. Rebuilding unchanged content leaves `content.js` byte-for-byte identical; its `generated` date only moves when the content does.
+Any current Node.js works (CI uses Node 22); there is nothing to install, not even with `npm install`. `package.json` only gives the commands short names:
 
-If you change the tooling itself (`scripts/build.mjs`, the content validator `scripts/lib/content.mjs`, `scripts/new-lesson.mjs`, `scripts/serve.mjs`, the shared `scripts/lib/project.mjs` and `scripts/lib/server.mjs`, or `package.json`), also run its self-test. It needs nothing installed, works on a temporary copy of the repository, and checks that every kind of malformed content is still rejected and every kind of gap still produces its warning, that the scaffolding script still works, that the preview server works and stays inside the repository, that the `package.json` shortcuts name existing scripts and `npm test` runs what CI runs, that CONTRIBUTING.md documents exactly the fields, sections, payload labs and highlighter languages the code accepts, and that every repository path mentioned in this README and CONTRIBUTING.md exists:
+| Shortcut | Runs |
+|---|---|
+| `npm run build` | the build |
+| `npm run check` | the build with `--check` |
+| `npm test` | the content check and the tooling self-test below, exactly what CI's check job runs |
+| `npm start` | the local preview server |
+| `npm run smoke` | the render smoke test below (needs Playwright) |
+| `npm run new-lesson -- <args>` | the lesson template script |
+
+The build **fails** with a file name and a reason when content is malformed, such as a missing or misspelled field, a wrong `>>>`/`+++` marker, a broken quiz line or Markdown the site can't show ([CONTRIBUTING.md](CONTRIBUTING.md) has the rules). It **warns** about gaps, such as missing examples or a README/`index.html` language list or lesson total that no longer matches the content. Rebuilding unchanged content leaves `content.js` byte-for-byte identical; its `generated` date only moves when the content does.
+
+If you change the tooling itself (anything in `scripts/`, or `package.json`), also run its self-test. It needs nothing installed, works on a temporary copy of the repository, and checks that malformed content is still rejected, that the scripts still work, and that the docs still match the code (see "Change the tooling" in [CONTRIBUTING.md](CONTRIBUTING.md)):
 
 ```bash
 node scripts/test-tooling.mjs
