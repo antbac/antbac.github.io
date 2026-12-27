@@ -15,7 +15,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
-  ROOT, LANGUAGES, CATEGORIES, LESSONS, readMarkdown, playgroundIds, highlighterLanguages,
+  ROOT, LANGUAGES, CATEGORIES, LESSONS, readMarkdown, playgroundIds, highlighterLanguages, inlineRenderer,
   CWE_META, CWE_SECTIONS, EXAMPLE_META, EXAMPLE_SECTIONS, APPLICABILITY, LANGUAGE_META, FENCE_ALIASES,
   TAB_INDENTED,
 } from "./project.mjs";
@@ -23,12 +23,13 @@ import {
 // The allowed fields and sections (CWE_META, CWE_SECTIONS, ...) are defined in ./project.mjs,
 // which the other scripts share. See CONTRIBUTING.md for what each field means.
 
-// Per-run state, reset by loadContent(): the problems found so far, and the names defined in
-// assets/js/ that lessons and languages are checked against.
+// Per-run state, reset by loadContent(): the problems found so far, and the names and the text
+// renderer defined in assets/js/ that lessons and languages are checked against.
 let errors = [];
 let warnings = [];
 let PLAYGROUNDS = null;
 let HIGHLIGHT_LANGS = null;
+let renderInline = null;
 let categoryNames = new Set();
 const err = (file, msg) => errors.push(`${path.relative(ROOT, file)}: ${msg}`);
 const warn = (msg) => warnings.push(msg);
@@ -44,7 +45,26 @@ function checkWhitespace(file) {
   if (!text.endsWith("\n")) err(file, "the file must end with a newline");
   else if (/\n\s*\n$/.test(text)) err(file, "the file ends with blank lines; end it with a single newline");
 }
-const read = (file) => { checkWhitespace(file); return readMarkdown(file); };
+
+// HTML comments are notes for contributors and are removed before parsing, everywhere in the file.
+// So one inside a code block would silently vanish from the example, and one that is never closed
+// would be published as lesson text.
+function checkComments(file) {
+  const text = fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+  let kept = "";
+  let at = 0;
+  for (const m of text.matchAll(/<!--[\s\S]*?-->/g)) {
+    kept += text.slice(at, m.index);
+    at = m.index + m[0].length;
+    if ((kept.match(/^```/gm) || []).length % 2) {
+      err(file, `HTML comment inside a code block would be removed from the example: ${m[0].replace(/\s+/g, " ").slice(0, 60)}`);
+    }
+  }
+  kept += text.slice(at);
+  const open = kept.match(/^[ \t]*<!--.*$/m);
+  if (open) err(file, `HTML comment is never closed with "-->": ${open[0].trim().slice(0, 60)}`);
+}
+const read = (file) => { checkWhitespace(file); checkComments(file); return readMarkdown(file); };
 
 // Names defined in the front-end, read from the JS so they never drift out of sync.
 // If the pattern stops matching, the check is skipped (warning) rather than failing the build.
@@ -56,7 +76,11 @@ function jsKeys(rel, names) {
 function parseFrontMatter(text, file) {
   const m = text.match(/^\s*---\n([\s\S]*?)\n---\n/);
   if (!m) return { meta: null, body: text };
-  return { meta: parseKeyValues(m[1].split("\n"), file, "front matter"), body: text.slice(m[0].length) };
+  const lines = m[1].split("\n");
+  for (const l of lines) {
+    if (l.trim() && !/^[A-Za-z][\w-]*:/.test(l)) err(file, `front matter: expected "field: value" on one line, got: ${l.trim().slice(0, 60)}`);
+  }
+  return { meta: parseKeyValues(lines, file, "front matter"), body: text.slice(m[0].length) };
 }
 
 // A field given twice would silently keep only the last value, so that is an error.
@@ -189,12 +213,21 @@ function checkNumber(file, what, key, value, { integer = false } = {}) {
 function checkInline(file, where, text) {
   if (!text) return;
   for (const para of text.split(/\n{2,}/)) {
+    const reported = errors.length;
     const snippet = para.replace(/\s+/g, " ").trim().slice(0, 60);
     if ((para.match(/`/g) || []).length % 2) err(file, `${where}: unbalanced \` (inline code must open and close in the same paragraph): ${snippet}`);
     const prose = para.replace(/`[^`]*`/g, "");
     if ((prose.match(/\*\*/g) || []).length % 2) err(file, `${where}: unbalanced ** (bold must open and close in the same paragraph): ${snippet}`);
     for (const m of prose.matchAll(/\[[^\]]+\]\(([^)]*)\)/g)) {
       if (!/^https?:[^\s]+$/.test(m[1])) err(file, `${where}: links must be absolute http(s) URLs without spaces, got "${m[1]}"`);
+    }
+    // Lists, headings, quotes, tables and code blocks: the renderer joins the lines of a paragraph.
+    const block = para.match(/^[ \t]*(?:[-*+] |\d{1,2}[.)] |#{1,6} |> |\||```).*$/m);
+    if (block) err(file, `${where}: lists, headings, quotes, tables and code blocks are not supported in text: ${block[0].trim().slice(0, 60)}`);
+    // Whatever the rules above miss: run the site's renderer and look for markup it left as is.
+    else if (renderInline && errors.length === reported) {
+      const shown = renderInline(para).replace(/<code>.*?<\/code>/gs, "").replace(/<[^>]+>/g, "");
+      if (/\*\*|`/.test(shown)) err(file, `${where}: ** or \` would show literally on the site (e.g. a * inside bold text): ${snippet}`);
     }
   }
 }
@@ -337,6 +370,8 @@ export function loadContent({ verbose = false } = {}) {
   warnings = [];
   PLAYGROUNDS = jsKeys("assets/js/playgrounds.js", playgroundIds());
   HIGHLIGHT_LANGS = jsKeys("assets/js/highlight.js", highlighterLanguages());
+  renderInline = inlineRenderer();
+  if (!renderInline) warn("could not read inline() from assets/js/app.js; skipping the check that lesson text renders cleanly");
 
   // ---------- Languages ----------
   // content/languages/<id>.md holds only the front matter for one language.

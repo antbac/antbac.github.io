@@ -46,14 +46,16 @@
   }
 
   // ---------- tiny inline markdown ----------
+  // The build runs this function on every lesson text (inlineRenderer() in scripts/lib/project.mjs),
+  // so keep its name and signature, and let it depend on nothing but esc().
   function inline(text) {
-    let s = esc(text);
-    s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
+    // Take the code spans out first, so a * or [ inside `code` is never read as markup.
+    const code = [];
+    let s = esc(text).replace(/`([^`]+)`/g, (_, c) => `\u0000${code.push(c) - 1}\u0000`);
     s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-    s = s.split(/(<code>.*?<\/code>)/).map((part, i) => i % 2 ? part
-      : part.replace(/(^|[^*\w])\*([^*\s](?:[^*]*[^*\s])?)\*(?![*\w])/g, "$1<em>$2</em>")).join("");
+    s = s.replace(/(^|[^*\w])\*([^*\s](?:[^*]*[^*\s])?)\*(?![*\w])/g, "$1<em>$2</em>");
     s = s.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-    return s;
+    return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${code[i]}</code>`);
   }
   const paras = (text) => text.split(/\n{2,}/).map((p) => `<p>${inline(p.replace(/\n/g, " "))}</p>`).join("");
 

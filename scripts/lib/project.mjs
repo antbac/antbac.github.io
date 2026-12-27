@@ -52,6 +52,15 @@ export function highlighterLanguages() {
   return m ? [...m[1].matchAll(/^\s*([\w#+-]+):/gm)].map((x) => x[1]) : null;
 }
 
+// The site's own inline-Markdown renderer: `function inline(text)` in assets/js/app.js, as a function
+// from text to HTML, so the build checks lesson text against what learners will really see. Or null.
+export function inlineRenderer() {
+  const m = readRoot("assets/js/app.js").match(/^( *)function inline\(text\) \{\n[\s\S]*?\n\1\}/m);
+  if (!m) return null;
+  const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return new Function("esc", `"use strict"; ${m[0]}; return inline;`)(esc);
+}
+
 // The Playwright version CI installs for the smoke test (pinned in .github/workflows/check.yml,
 // the one place it is set), or undefined.
 export function pinnedPlaywright() {

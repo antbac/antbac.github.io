@@ -18,6 +18,7 @@
 //   - new-lesson.mjs creates a template the build rejects until it is filled in, and never
 //     overwrites a file;
 //   - content.js and lessons checked out with CRLF line endings still pass `--check`;
+//   - inline() in assets/js/app.js renders the supported Markdown, and leaves `code` alone;
 //   - CONTRIBUTING.md documents exactly the fields, sections, payload lab ids and highlighter
 //     languages that build.mjs accepts (defined in scripts/lib/project.mjs) and assets/js/ defines;
 //   - every repository path that README.md and CONTRIBUTING.md mention exists, and their
@@ -116,6 +117,13 @@ const BROKEN = [
   ["relative link", `${L}/lesson.md`, sub("## Impact\n", "## Impact\nSee [docs](/docs).\n\n"), "links must be absolute"],
   ["unclosed code fence", `${L}/java.md`, (t) => t + "\n```\n", "unclosed ``` code fence"],
   ["Markdown in a category hint", "content/categories.md", sub("## Injection\n", "## Injection\nUse `this`.\n"), "shown as plain text"],
+  ["list in a text section", `${L}/lesson.md`, sub("## Impact\n", "## Impact\n- one\n- two\n\n"), "are not supported in text: - one"],
+  ["heading inside a text section", `${L}/python.md`, sub("## Why\n", "## Why\n### Details\n\n"), "are not supported in text: ### Details"],
+  ["code block in a text section", `${L}/python.md`, sub("## Why\n", "## Why\n```python\nx = 1\n```\n\n"), "are not supported in text: ```python"],
+  ["bold text the renderer can't format", `${L}/lesson.md`, sub("## Impact\n", "## Impact\nThis is **2 * 3**.\n\n"), "would show literally on the site"],
+  ["HTML comment in a code block", `${L}/python.md`, sub(/^>>> /m, "<!-- note -->\n>>> "), "HTML comment inside a code block"],
+  ["unclosed HTML comment", `${L}/lesson.md`, sub("## Impact\n", "## Impact\n<!-- todo\n\n"), "HTML comment is never closed"],
+  ["front matter line that isn't a field", "content/languages/go.md", sub(/^frameworks:/m, "frameworks"), `front matter: expected "field: value"`],
   ["repeated section heading", `${L}/lesson.md`, sub("## Quiz\n", "## Summary\nAgain.\n\n## Quiz\n"), `"## Summary" appears more than once`],
   ["sections out of order", `${L}/python.md`, (t) => { const why = t.match(/## Why\n[\s\S]*?(?=## Fix)/)[0]; return sub(why, "")(t).trimEnd() + "\n\n" + why; }, "sections must be in the order"],
   ["repeated lesson field", `${L}/lesson.md`, sub("short:", "name: Twice\nshort:"), `field "name" is given more than once`],
@@ -293,6 +301,21 @@ for (const [name, files, expected] of WARNINGS) {
   check("new-lesson.mjs asks for a slug for a new lesson", bad.code === 1 && bad.out.includes("give a slug"), bad.out);
   fs.rmSync(tmp(dir), { recursive: true });
   check("content.js left alone by the failed builds", readTmp(OUT) === before);
+}
+
+// ---------- The site's text renderer ----------
+// inline() in assets/js/app.js, read the same way the build reads it.
+{
+  const inline = project.inlineRenderer();
+  check("inline() can be read from assets/js/app.js", Boolean(inline));
+  for (const [text, html] of inline ? [
+    ["a **b** *c* `d`", "a <strong>b</strong> <em>c</em> <code>d</code>"],
+    ["[t](https://x.test/a)", '<a href="https://x.test/a" target="_blank" rel="noopener">t</a>'],
+    ["`<b>` & <i>", "<code>&lt;b&gt;</code> &amp; &lt;i&gt;"],
+    ["`/a/**` and `/b/**`", "<code>/a/**</code> and <code>/b/**</code>"],
+    ["**Several `.*` in a row**", "<strong>Several <code>.*</code> in a row</strong>"],
+    ["`*a*` 2 * 3 * 4", "<code>*a*</code> 2 * 3 * 4"],
+  ] : []) check(`inline() renders ${text}`, inline(text) === html, `expected ${html}\ngot      ${inline(text)}`);
 }
 
 // ---------- CONTRIBUTING.md documents the format the code accepts ----------
