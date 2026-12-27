@@ -16,6 +16,8 @@
   https://pkg.go.dev/math/rand/v2 ("should not be used for security-sensitive work"; use crypto/rand)
   https://v8.dev/blog/math-random (V8 Math.random is xorshift128+, 128 bits of state)
   Well-known state-recovery results: MT19937 from 624 consecutive 32-bit outputs; java.util.Random from two nextInt() outputs (brute-force the 16 missing bits); xorshift128+ from a handful of Math.random() doubles with an SMT solver.
+  Online poker incident (1999, Arkin, Hill, Marks, Schmid, Walls and McGraw, "How We Learned to Cheat at Online Poker"): https://gwern.net/doc/cs/cryptography/2006-arkin.pdf, https://www.datamation.com/applications/how-to-cheat-at-online-poker-a-study-in-software-security/, https://diswww.mit.edu/menelaus/bt/11717 (Bugtraq copy: 86,400,000 ms per day as seeds, code published in the FAQ, clock sync), https://diswww.mit.edu/menelaus/cpunks/117666 (press release, 1 Sep 1999)
+  Restart walk-through: checked by running the C example against glibc (seed found among 3,600 candidates in about 3 ms). java.util.Random: state recovered from two nextInt() outputs with 65,536 tries on a current JDK.
   Search inspiration (Dec 2026): several 2026 GitHub advisories tagged CWE-330/CWE-338 for tokens and API keys built from Math.random().
 -->
 # CWE-338
@@ -25,46 +27,61 @@ short: Weak Random Tokens (PRNG)
 category: Cryptography
 
 ## Summary
-Much of security rests on values an attacker can't guess: session IDs, password-reset and email-verification tokens, API keys, invitation links, CSRF tokens, OAuth `state` values, one-time codes, salts and keys. Those are only unguessable if they come from a **cryptographically secure** random number generator (a CSPRNG), which is seeded from the operating system's entropy and designed so that seeing any number of outputs tells you nothing about the next one. The *default* random functions in most languages are not that. `Math.random()` (xorshift128+ in V8), Python's `random` (Mersenne Twister), `java.util.Random` (a 48-bit linear congruential generator), .NET's `System.Random`, Go's `math/rand` and C's `rand()` are built to be fast and statistically even for simulations, games and shuffling, not to resist prediction. Their output is not designed to hide their internal state (48 bits for `java.util.Random`, 128 for xorshift128+, about 2.5 KB for Mersenne Twister), so an attacker who sees enough values, often only a few, can **recover the state and compute every past and future value**. Mersenne Twister falls to 624 consecutive 32-bit outputs (more when each value reveals only some of the bits, as when picking characters from an alphabet); `java.util.Random` to two `nextInt()` results plus a brute force of 2^16 possibilities; V8's `Math.random()` to a handful of doubles fed to an SMT solver. Seeding makes it worse: with `srand(time(NULL))` or `new Random(System.currentTimeMillis())` the attacker only has to try one seed per second (or per millisecond) of the window in which the process could have started: thousands to a few million candidates, all quick to test. Walk-through: a web app sends password-reset links whose token is 20 characters picked with `Math.random()`. The attacker requests resets for their own account a few times, collects the tokens from their mailbox, solves for the generator's state, then requests a reset for the victim's account and computes the token that the server just emailed to the victim. They never see the victim's inbox; they just predict it.
+Much of security comes down to "pick something nobody can guess": session IDs, password-reset links, API keys, invitation links, one-time codes, encryption keys. Computers are terrible at being spontaneous, so they fake it with a random number generator, and there are two very different kinds. The **fast** kind is the one you get by default: `Math.random()`, Python's `random`, `java.util.Random`, .NET's `System.Random`, Go's `math/rand`, C's `rand()`. It is built for games, simulations and shuffling playlists. The **cryptographically secure** kind (a CSPRNG) is seeded by the operating system and designed so that seeing any number of outputs tells you nothing about the next one. This weakness is using the first kind for the second kind's job.
+
+A fast generator is like a very long playlist on shuffle. It sounds random, but the order was fixed the moment you pressed play. The starting point is called the **seed**, and the generator's current position in the playlist is its **state**. Learn either one and you can hum every song that comes next. Attackers have two ways to do that.
+
+**Guess the seed.** A server runs `srand(time(NULL))` when it starts, then builds session IDs with `rand()`. Mallory knows it restarted at some point between 09:00 and 10:00 (the status page kindly said so), and she has one early session ID: her own. An hour has 3,600 seconds, so there are only 3,600 possible seeds. She generates the IDs for each seed until one matches hers. On an ordinary laptop that takes a few *milliseconds*. Now her copy of the generator is in step with the server's, and it prints everyone else's session IDs too.
+
+**Work out the state.** No clock needed here, just samples. A fast generator doesn't try to hide its state, so its outputs give it away. With `java.util.Random`, two `nextInt()` results and 65,536 quick tries are enough. Python's Mersenne Twister gives in after 624 consecutive 32-bit outputs, and needs more if each output shows only a few bits. V8's `Math.random()` falls to a handful of outputs and an equation solver. So if reset tokens come from `Math.random()`, Mallory requests a few resets for *her own* account, reads the tokens in her own mailbox, works out the state, and then requests a reset for the victim. She never sees the victim's inbox. She doesn't need to: she already knows what the email says.
 
 ## Impact
-An attacker who can predict "random" values can forge whatever those values protect: **take over accounts** through predicted reset or magic-login tokens, **hijack sessions** by computing other users' session IDs, guess API keys and invitation or share links, bypass CSRF tokens and OAuth `state` checks, or predict one-time codes. When the weak generator produced a key, IV or nonce, the encryption built on it can be broken outright. The bug is easy to miss because the output *looks* random and passes every functional test. It keeps turning up: Etherpad generated author, session and read-only pad IDs with `Math.random()` on both client and server until its 3.3.0 release (GHSA-92hr-gmr6-h8cp), and code scanners such as CodeQL's `js/insecure-randomness` flag the same pattern for passwords and API keys across many projects. A long length doesn't help: a 64-character token from a predictable generator is exactly as guessable as its seed or state.
+Whoever can predict your "random" values owns whatever they protect. Predicted reset or magic-login tokens mean **account takeover**. Predicted session IDs mean **session hijacking**. API keys, invitation links, CSRF tokens, OAuth `state` values and one-time codes go the same way, and if the weak generator produced an encryption key, IV or nonce, the encryption can fall with it. Length doesn't save you: a 64-character token from a predictable generator is just a longer way to write down a small secret.
+
+A real incident, with cards: in 1999, researchers at Reliable Software Technologies looked at the online Texas Hold'em software from ASF Software. The company had published its shuffling code in an FAQ to show players how fair the game was. The code seeded its generator from the clock, using the number of milliseconds since midnight. A deck of 52 cards can be ordered in about 8 × 10^67 ways, but a day has only 86,400,000 milliseconds, so the site could only ever deal that many different decks. By syncing their clock with the server's, the researchers cut the candidates to around 200,000, few enough to check during a hand. Their program then showed everyone's cards, the cards still to come, and who was going to win. ASF changed the algorithm after they reported it. Publishing the code wasn't the mistake, by the way. A good generator stays unpredictable even when everyone can read its source.
+
+The bug survives because the output *looks* random and passes every functional test; no unit test has ever failed because a token was guessable. It keeps turning up: Etherpad generated author, session and read-only pad IDs with `Math.random()` until its 3.3.0 release (GHSA-92hr-gmr6-h8cp).
 
 ## Prevention
 - Use the platform CSPRNG for anything an attacker must not guess: `secrets` in Python, `crypto.randomBytes` / `crypto.randomUUID` / `crypto.getRandomValues` in JavaScript, `SecureRandom` in Java, `RandomNumberGenerator` in .NET, `crypto/rand` in Go, and `getrandom()`, `arc4random_buf()` or libsodium's `randombytes_buf()` in C/C++.
-- Never seed a generator yourself for security values. A fixed seed or the current time makes the whole sequence reproducible; a CSPRNG seeds itself from the OS.
+- Never seed a generator yourself for security values. A fixed seed or the current time makes the whole sequence reproducible, and mixing in a process ID or user ID only adds a few more guesses. A CSPRNG seeds itself from the OS. If you're typing the word `seed` near a token, stop typing.
 - Prefer a helper that does the encoding for you (`secrets.token_urlsafe(32)`, `RandomNumberGenerator.GetString`, `crypto.randomUUID()`) over hand-rolled loops. When you do pick characters yourself, use an unbiased integer function (`secrets.choice`, `crypto.randomInt`, `RandomNumberGenerator.GetInt32`) rather than `byte % alphabet.length`, which favours some characters.
 - Size tokens for the threat: at least 128 bits of entropy (16 random bytes) for session IDs, reset tokens and API keys.
 - Randomness is necessary, not sufficient: make tokens single-use and short-lived, store only a hash of long-lived ones (API keys, reset tokens), compare them in constant time, and rate-limit guessing.
 - Keep the fast generators for what they are good at (simulations, sampling, jitter, shuffling non-secret data) and make the difference visible: lint for `Math.random`, `random.*`, `java.util.Random`, `System.Random`, `math/rand` and `rand()` in authentication, session and token code (CodeQL, Semgrep and SonarQube all have rules for this).
 
 ## Quiz
-Q: A reset token is built from 40 characters, each chosen with `Math.random()`. Why is it not safe even though it is long?
-- [ ] 40 characters is too short for a reset token
-- [x] `Math.random()` has a small internal state that can be recovered from a few observed outputs, so the attacker can compute the token instead of guessing it
-- [ ] `Math.random()` only returns numbers between 0 and 1, so it can't pick letters
-> Length only matters when each character is independently unpredictable. With a non-cryptographic generator the attacker attacks the generator's state (128 bits for xorshift128+, recoverable from a few outputs), not the token's length.
+Q: A reset token is 40 characters long, each one chosen with `Math.random()`. A colleague says "nobody can brute-force 40 characters". What's wrong with that?
+- [ ] 40 characters is too short; 64 would be fine
+- [ ] Nothing, as long as the token expires quickly
+- [x] The attacker doesn't guess the token; they work out the generator's state from a few of their own tokens and compute it
+- [ ] The token should be hashed with SHA-256 before it is emailed
+> The colleague is right about brute force and wrong about the attack. All 40 characters follow from 128 bits of internal state, which leak through the outputs. A longer token comes from the same state, a short expiry doesn't help when the attacker computes the token right away, and hashing a predictable value gives a predictable hash.
 
-Q: A C service seeds with `srand(time(NULL))` at startup and generates session IDs with `rand()`. The attacker knows roughly when the service restarted. What do they need to do?
-- [ ] Collect 624 session IDs to rebuild the state
-- [x] Try every seed in a small time window around the restart and see which one reproduces a session ID they have
-- [ ] Nothing works: `rand()` output is unpredictable without the seed
-> The seed is a Unix timestamp, so a window of an hour is only 3,600 candidates. Each one regenerates the whole sequence, which then predicts every other session ID.
+Q: A C service calls `srand(time(NULL))` at startup and builds session IDs with `rand()`. The attacker has one early session ID and knows which hour the service restarted. What do they need to do?
+- [x] Try the 3,600 possible seeds and see which one reproduces their ID
+- [ ] Collect 624 session IDs to rebuild the generator's state
+- [ ] Break into the server to read the seed from memory
+- [ ] Try all 2^128 possible session IDs
+> The seed is a Unix timestamp in seconds, so an hour contains 3,600 candidates, which takes milliseconds to test. The right seed then gives every other session ID. (624 outputs is the recipe for Mersenne Twister, and it's only needed when you can't guess the seed.) A 32-digit hex ID looks like 128 bits, but it holds no more surprise than the seed did.
+
+Q: A teammate fixes a predictable token by seeding with more ingredients: `random.seed(f"{time.time()}{os.getpid()}{user_id}")`. Is it safe now?
+- [ ] Yes, the attacker would need all three values
+- [ ] Yes, provided the server's clock has microsecond precision
+- [ ] Yes, because the seed is different for every user
+- [x] No, every ingredient is known or guessable, and `random` isn't designed to resist prediction anyway
+> The time can be narrowed down from the response, process IDs come from a small range, and user IDs are often visible. Different isn't the same as unpredictable: a birthday differs from person to person too, and it still makes a poor password. Drop the recipe and call `secrets.token_urlsafe(32)`.
 
 Q: Which of these is an appropriate use of Python's `random` module?
-- [x] Shuffling the order of quiz questions shown to a student
 - [ ] Generating the 6-digit code in a login confirmation email
-- [ ] Creating an invitation link that grants access to a private workspace
-> Shuffling non-secret data only needs an even distribution. Anything that grants access if guessed (login codes, invitation links, session IDs, keys) needs `secrets` or `os.urandom`.
+- [x] Shuffling the order of quiz questions shown to a student
+- [ ] Creating an invitation link to a private workspace
+- [ ] Choosing the salt and IV for an encrypted backup
+> Ask "what happens if someone predicts this?" For question order, not much. A login code or invitation link grants access to whoever has it, and salts and IVs need to be unpredictable or at least never repeat, so all of those belong to `secrets` or `os.urandom`. (Yes, this quiz could have used `random`. It doesn't even shuffle.)
 
-Q: Your API keys now come from a CSPRNG with 32 random bytes. What else still matters?
-- [ ] Nothing: with enough entropy, storage and comparison don't matter
-- [ ] Re-generating each key every few seconds
-- [x] Storing only a hash of each key, comparing in constant time, and being able to revoke and expire keys
-> Unpredictability stops guessing; it doesn't stop a database leak or a timing side channel. Hash keys at rest, compare with a constant-time function, and give them a lifecycle.
-
-Q: Why is `chars[bytes[i] % chars.length]` with a 62-character alphabet slightly weaker than `secrets.choice(chars)`?
-- [x] 256 isn't a multiple of 62, so the first 8 characters come up a little more often than the rest (modulo bias)
-- [ ] The modulo operator leaks timing information
+Q: Why is `chars[bytes[i] % chars.length]`, with secure random bytes and a 62-character alphabet, slightly worse than `crypto.randomInt(chars.length)`?
+- [ ] `%` leaks timing information about the byte
 - [ ] `%` can return negative values for random bytes
-> 256 = 4 × 62 + 8, so values 0 to 7 have five byte values mapping to them and the others four. The bias is small, but library helpers such as `secrets.choice`, `crypto.randomInt` and `RandomNumberGenerator.GetInt32` avoid it entirely by rejection sampling.
+- [x] 256 isn't a multiple of 62, so the first 8 characters come up a little more often than the rest
+- [ ] It turns the secure bytes into predictable ones
+> 256 = 4 × 62 + 8, so the first 8 characters each have five byte values that lead to them, and the others have four. This is called *modulo bias*. It is small, and nothing like using a predictable generator, but helpers such as `crypto.randomInt`, `secrets.choice` and `RandomNumberGenerator.GetInt32` avoid it for free.
