@@ -74,16 +74,17 @@ category:
 -->
 
 ## Summary
-<!-- What the weakness is, in a short paragraph or two. -->
+<!-- What the weakness is: a few short paragraphs in plain language, then one attack step by step. -->
 
 ## Impact
-<!-- What an attacker gains. -->
+<!-- What an attacker gains, and preferably one real incident (list its source at the top). -->
 
 ## Prevention
 <!-- One "- " bullet per line. -->
 
 ## Quiz
 <!--
+Three to six questions, four options each; vary the position of the right answer.
 Q: Question text?
 - [ ] wrong answer
 - [x] right answer

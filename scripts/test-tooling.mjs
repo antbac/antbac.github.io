@@ -112,6 +112,9 @@ const BROKEN = [
   ["Secure code identical to Vulnerable", `${L}/python.md`, (t) => { const v = t.match(/## Vulnerable\n(```[\s\S]*?\n```)/)[1].replace(/^>>> /gm, "+++ "); return sub(/(## Secure\n)```[\s\S]*?\n```/, (_, h) => h + v)(t); }, "contain the same code"],
   ["two lessons with the same short title", `${L}/lesson.md`, sub(/^short: .*$/m, "short: Cross-site Scripting (XSS)"), `has the same "short"`],
   ["quiz question with one option", `${L}/lesson.md`, sub(/^Q:/m, "Q: Lonely?\n- [x] only\n\nQ:"), "needs at least 2 options"],
+  ["quiz question without text", `${L}/lesson.md`, sub(/^Q:.*$/m, "Q:"), `has no text after "Q:"`],
+  ["quiz option after the explanation", `${L}/lesson.md`, sub(/^(>.*)$/m, "$1\n- [ ] a late option"), `option after the "> " explanation`],
+  ["Markdown in a lesson title", `${L}/lesson.md`, sub(/^short: .*$/m, "short: `SQL` Injection"), `"short" is shown as plain text`],
   ["unbalanced inline code", `${L}/lesson.md`, sub("## Impact\n", "## Impact\nAn `unclosed span.\n\n"), "unbalanced `"],
   ["unbalanced bold", `${L}/lesson.md`, sub("## Impact\n", "## Impact\nA **bold start.\n\n"), "unbalanced **"],
   ["relative link", `${L}/lesson.md`, sub("## Impact\n", "## Impact\nSee [docs](/docs).\n\n"), "links must be absolute"],
@@ -190,6 +193,7 @@ const SCENARIOS = [
 const WARNINGS = [
   ["Secure code without a +++ line", { [`${L}/python.md`]: (t) => t.replace(/^\+\+\+ /gm, "") }, `secure code has no "+++ " highlighted lines`],
   ["quiz question without an explanation", { [`${L}/lesson.md`]: (t) => t.replace(/^>.*\n/m, "") }, `has no "> " explanation`],
+  ["quiz with every answer in the same position", { [`${L}/lesson.md`]: (t) => t.replace(/(?:^- \[[ x]\] .*\n)+/gm, (o) => o.replace(/^- \[x\]/gm, "- [ ]").replace("- [ ]", "- [x]")) }, "the correct answer is always option 1"],
   ["category no lesson uses", { "content/categories.md": (t) => t + "\n## Unused\nA hint.\n" }, `category "Unused" in content/categories.md is not used`],
   ["payload lab no lesson uses", { [`${L}/lesson.md`]: sub("playground: sqli\n", "") }, `payload lab "sqli" in assets/js/playgrounds.js is not used by any lesson`],
   ["missing example", { [G]: null }, "go: no example yet for"],

@@ -47,7 +47,7 @@ These apply to every file in `content/`; the build rejects what breaks them, unl
 - Nothing else: no lists, headings, quotes, tables or code blocks inside the text. HTML tags are not rejected, but they show up literally.
 - Close every `` ` `` and `**` in the paragraph that opens it, and don't put a bare `*` inside bold text (inside `` `code` `` it is fine).
 
-`context` and the category hints are plain text, without any Markdown.
+`name`, `short`, `context` and the category hints are plain text; the build rejects inline code, bold and links in them.
 
 **Files** end with a single newline and have no trailing spaces or tabs; the repository's `.editorconfig` sets most editors up to do this for you. Line endings may be LF or CRLF.
 
@@ -206,7 +206,7 @@ Q: Question text?
 > Explanation shown after answering.
 ```
 
-Each question needs at least two options, all different, and exactly one `[x]`; a lesson can't ask the same question twice. Every non-blank line in the quiz must start with `Q:`, `- [ ] `, `- [x] ` or `>`; the build rejects anything else (such as `-[ ]` or `* [ ]`) and warns about a question without an explanation.
+Each question needs at least two options, all different, and exactly one `[x]`; a lesson can't ask the same question twice. The explanation comes after the options. Every non-blank line in the quiz must start with `Q:`, `- [ ] `, `- [x] ` or `>`; the build rejects anything else (such as `-[ ]` or `* [ ]`) and warns about a question without an explanation, and about a quiz of three or more questions whose correct answer is always in the same position.
 
 ## Categories
 
@@ -264,6 +264,14 @@ After changing any of these, run `npm test`. The self-test works on a temporary 
 
 ## Quality bar
 
+The build can't check these. For code examples:
+
 - Realistic code a developer would actually write, using common frameworks.
 - One weakness per snippet; keep them short (≈ 5–25 lines).
 - The secure version must be correct and idiomatic — prefer framework features over hand-rolled fixes.
+
+For the text in `lesson.md` (the more recent lessons follow this; some older ones don't yet):
+
+- **Summary:** a few short paragraphs, not one block. Start in plain language, with an everyday analogy if one fits, then walk through one concrete attack step by step.
+- **Impact:** what an attacker gains, and preferably one real incident told briefly, with its source in the Sources comment.
+- **Quiz:** three to six questions with four options each. Take the wrong answers from things developers really believe, say in the explanation why they are wrong, and vary the position of the correct one.

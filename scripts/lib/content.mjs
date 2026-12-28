@@ -232,6 +232,9 @@ function checkInline(file, where, text) {
   }
 }
 
+// Fields the site escapes instead of rendering (titles, an example's context, category hints).
+const hasMarkdown = (text) => /`|\*\*|\]\(/.test(text || "");
+
 function parseBullets(text, file, what) {
   const lines = text.split("\n").filter((l) => l.trim());
   for (const l of lines) {
@@ -246,8 +249,11 @@ function parseQuiz(text, file, id) {
   for (const line of text.split("\n")) {
     if (line.startsWith("Q:")) {
       q = { q: line.slice(2).trim(), options: [], answer: -1, explain: "" };
+      if (!q.q) err(file, `CWE-${id} quiz: question ${questions.length + 1} has no text after "Q:"`);
       questions.push(q);
     } else if (q && /^- \[( |x)\] /.test(line)) {
+      // An option after the explanation usually means the next question's "Q:" line is missing.
+      if (q.explain) err(file, `CWE-${id} quiz "${q.q}": option after the "> " explanation (is a "Q:" line missing?): ${line.slice(0, 60)}`);
       if (line[3] === "x") {
         if (q.answer >= 0) err(file, `CWE-${id} quiz "${q.q}" has more than one answer marked [x]`);
         q.answer = q.options.length;
@@ -272,6 +278,10 @@ function parseQuiz(text, file, id) {
       if (seen.has(key)) err(file, `CWE-${id} quiz "${item.q}" lists the option "${o}" twice`);
       seen.add(key);
     }
+  }
+  // Learners soon notice when the answer is always in the same place.
+  if (questions.length > 2 && questions[0].answer >= 0 && questions.every((x) => x.answer === questions[0].answer)) {
+    warn(`CWE-${id} quiz: the correct answer is always option ${questions[0].answer + 1}; vary its position`);
   }
   const asked = new Set();
   for (const item of questions) {
@@ -305,6 +315,9 @@ function buildCwe(s, file) {
   checkKeys(s, CWE_META, CWE_SECTIONS, what);
   const need = ["order", "name", "short", "category"];
   for (const k of need) if (!s.meta[k]) err(file, `CWE-${s.id} missing "${k}"`);
+  for (const k of ["name", "short"]) {
+    if (hasMarkdown(s.meta[k])) err(file, `${what}: "${k}" is shown as plain text, so Markdown would appear literally`);
+  }
   for (const k of CWE_SECTIONS) {
     if (!s.subs[k]) err(file, `CWE-${s.id} missing "## ${k}" section`);
   }
@@ -339,7 +352,7 @@ function buildExample(s, src, langId) {
     err(src, `CWE-${s.id}: applicability must be one of ${APPLICABILITY.join(", ")}, got "${s.meta.applicability}"`);
   }
   // `context` is shown as plain text (escaped, not run through the inline-Markdown renderer).
-  if (/`|\*\*|\]\(/.test(s.meta.context || "")) err(src, `CWE-${s.id}: context is shown as plain text, so Markdown would appear literally`);
+  if (hasMarkdown(s.meta.context)) err(src, `CWE-${s.id}: context is shown as plain text, so Markdown would appear literally`);
   const vuln = s.subs.vulnerable && extractCode(s.subs.vulnerable, ">>>", src, `CWE-${s.id} Vulnerable`, langId);
   const secure = s.subs.secure && extractCode(s.subs.secure, "+++", src, `CWE-${s.id} Secure`, langId);
   if (!vuln || !secure) { err(src, `CWE-${s.id} needs "## Vulnerable" and "## Secure" code blocks`); return null; }
@@ -434,7 +447,7 @@ export function loadContent({ verbose = false } = {}) {
     }
     for (const c of categories) {
       if (!c.hint) err(categoriesFile, `category "${c.name}" has no hint text`);
-      else if (/`|\*\*|\]\(/.test(c.hint)) err(categoriesFile, `category "${c.name}": the hint is shown as plain text, so Markdown would appear literally`);
+      else if (hasMarkdown(c.hint)) err(categoriesFile, `category "${c.name}": the hint is shown as plain text, so Markdown would appear literally`);
     }
   }
   categoryNames = new Set(categories.map((c) => c.name));
