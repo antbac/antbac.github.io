@@ -11,9 +11,11 @@
   https://github.com/securego/gosec (rule G402: TLS InsecureSkipVerify set true)
   https://curl.se/libcurl/c/CURLOPT_SSL_VERIFYHOST.html (history of value 1; defaults 1L/2L)
   https://nodejs.org/api/tls.html (ca option replaces the default roots)
-  https://www.imperialviolet.org/2014/02/22/applebug.html (goto fail: no warning from GCC or Clang with -Wall)
+  https://www.imperialviolet.org/2014/02/22/applebug.html (goto fail: the duplicated line and why the signature check was skipped)
   https://mail.openjdk.org/pipermail/net-dev/2025-March/025984.html (java.net.http.HttpClient: no HostnameVerifier; disableHostnameVerification property is test-only)
   https://www.feedly.com/cve/cwe/295 (stream of 2025-2026 CWE-295 CVEs, e.g. CVE-2025-70043: a Node.js package disabling certificate checks in its TLS socket options)
+  https://tidbits.com/2014/02/25/10-9-2-fixes-critical-ssl-security-bug-adds-facetime-audio/ and https://www.macrumors.com/2014/02/25/osx-update-ssl-facetime-audio (goto fail: OS X 10.9.2 fix on 25 Feb 2014)
+  https://sektioneins.de/blog/14-02-22-Apple-SSL-BUG.html (goto fail: iOS 7.0.6 and 6.1.6 released on 21 Feb 2014)
 -->
 # CWE-295
 order: 30
@@ -22,10 +24,20 @@ short: Improper Certificate Validation
 category: Cryptography
 
 ## Summary
-HTTPS gives you three promises: nobody can read the traffic, nobody can change it, and you are really talking to the server you named. The first two only hold if the third does. Encryption to the wrong party is useless, and the *certificate check* is what keeps the third promise. A TLS client must confirm that the server's certificate chains up to a CA it trusts, is in date, and was issued for the **hostname it dialled**. Mainstream HTTP clients (`requests`, Node's `https`, Java's `HttpClient`, .NET's `HttpClient`, Go's `net/http`, libcurl) do all of this by default. Lower-level TLS APIs may not: raw OpenSSL and Java's `SSLSocket` skip the hostname check unless you ask for it. The bug is almost always a developer turning it off: `verify=False`, `rejectUnauthorized: false`, `InsecureSkipVerify: true`, a Java `TrustManager` with an empty `checkServerTrusted`, or a .NET callback that returns `true`. The usual reason is innocent. An internal service uses a company CA or a self-signed certificate, the call fails with "unable to get local issuer certificate", and someone copies the first Stack Overflow answer. That line then ships to production. Walk-through: a checkout service calls `https://billing.internal.example` with verification disabled and a bearer token in the header. An attacker on the same Wi-Fi, a compromised router, or anyone who can spoof DNS inside the network answers the connection with any certificate at all, even one they made a minute ago. The client accepts it, sends the API key, and the attacker relays the request to the real server while reading and editing everything in both directions.
+HTTPS makes three promises: nobody can read the traffic, nobody can change it, and you're really talking to the server you named. The first two are worthless without the third. Encryption to the wrong party is an armoured van that drives your money, very safely, straight to the robber's house.
+
+The *certificate check* is what keeps the third promise. A certificate is the server's ID card, and the client should ask three things about it. Was it issued by an authority (a **CA**) I trust? Is it in date? Does it carry the **hostname I dialled**? Mainstream HTTP clients (`requests`, Node's `https`, Java's `HttpClient`, .NET's `HttpClient`, Go's `net/http`, libcurl) ask all three by default. Lower-level APIs may not: raw OpenSSL and Java's `SSLSocket` skip the hostname question unless you turn it on.
+
+So the bug is almost always a developer switching the check off: `verify=False`, `rejectUnauthorized: false`, `InsecureSkipVerify: true`, a Java `TrustManager` with an empty `checkServerTrusted`, or a .NET callback that returns `true`. The motive is innocent. An internal service has a certificate from the company's own CA, the call fails with "unable to get local issuer certificate", and the first answer on the internet makes the error go away. It does, in the way that taking the battery out makes a smoke alarm stop beeping. Then the line marked `# TODO: remove before prod` ships to prod.
+
+Walk-through: a checkout service calls `https://billing.internal.example` with `verify=False` and an API key in the `Authorization` header. An attacker has a foothold on the same network (a hacked printer will do) and uses ARP or DNS spoofing so that connections meant for the billing server reach them instead. They need a certificate, so they make one: `openssl req -x509 -newkey rsa:2048 -nodes -subj "/CN=billing.internal.example"`. It takes seconds, and no CA has vouched for it. A client that checks would hang up here. This one says "looks great" and sends the API key over a perfectly encrypted connection to the attacker. The attacker notes it down, forwards the request to the real server and passes the answer back, editing whatever they like on the way. Checkout works, the logs look normal, and nobody notices.
 
 ## Impact
-A full **man-in-the-middle**: stolen credentials, API keys and session tokens; modified responses (changed prices, injected scripts, tampered software updates); and quietly forged data that downstream systems trust because "it came over TLS". It doesn't need a nation-state. Public Wi-Fi, ARP or DNS spoofing on a shared network, a malicious proxy, or one compromised host inside a flat network is enough. This class of bug is old and widespread. In 2012, *The Most Dangerous Code in the World* (Georgiev et al.) found broken validation in Amazon's EC2 Java library, Amazon's and PayPal's merchant SDKs, and several e-commerce platforms. The same year, Fahl et al. found potentially MITM-able TLS code in 1,074 of 13,500 Android apps. In 2014, Apple's "goto fail" bug (CVE-2014-1266) was a single duplicated `goto fail;` line that skipped a signature check, so iOS and macOS accepted forged servers. It still turns up: new CWE-295 CVEs are published regularly, many of them for SDKs, agents, installers and packages that ship with verification switched off.
+A full **man-in-the-middle** position. The attacker can read credentials, API keys and session tokens, and change what comes back: prices, scripts, software updates, or data that other systems believe because "it came over TLS". It doesn't take a nation-state. Public Wi-Fi, a malicious proxy or one compromised machine on a flat network is enough.
+
+A real incident: Apple's **"goto fail"** bug (CVE-2014-1266). The code that checks the server's signature during the TLS handshake was a series of tests, each followed by `goto fail;` to bail out if the test failed. One of those lines appeared twice in a row. The first belonged to its `if`. The second, despite its neat indentation, belonged to nothing, so it *always* ran and jumped past the signature check while the error code still said "no error". An attacker on the network could show a real site's public certificate without having the private key behind it, and iPhones, iPads and Macs running OS X 10.9 believed them. Apple fixed iOS on 21 February 2014, which told the whole world where to look, and OS X four days later. One spare line of code, and the ID check became a formality.
+
+Apple's was a slip. Many others did it on purpose. In 2012 the study *The Most Dangerous Code in the World* found broken validation in Amazon's EC2 Java library, in Amazon's and PayPal's merchant SDKs, and in several e-commerce platforms: code whose whole job was handling payments. The same year, Fahl et al. found potentially interceptable TLS code in 1,074 of 13,500 Android apps. New CVEs of this type are still published regularly, many for SDKs, agents and installers that ship with verification switched off.
 
 ## Prevention
 - Never disable verification in shipped code. If a server's certificate fails, fix the trust, not the check. Grep for `verify=False`, `rejectUnauthorized`, `NODE_TLS_REJECT_UNAUTHORIZED=0`, `InsecureSkipVerify`, `CURLOPT_SSL_VERIFYPEER, 0`, trust-all `TrustManager`s and callbacks that return `true`, and fail CI on them (CodeQL, Semgrep and Bandit all have rules).
@@ -37,32 +49,37 @@ A full **man-in-the-middle**: stolen credentials, API keys and session tokens; m
 - Test it: point the client at a server with a self-signed certificate and one with the wrong hostname (badssl.com hosts both), and assert that both connections fail.
 
 ## Quiz
-Q: The connection uses TLS 1.3 with strong ciphers, but the client has `verify=False`. What does an attacker on the network gain?
+Q: The connection uses TLS 1.3 with strong ciphers, but the client has `verify=False`. What does an attacker who can intercept the connection gain?
 - [ ] Nothing, because the traffic is still encrypted
-- [x] Everything: they present their own certificate, the client accepts it, and they decrypt, read and modify the traffic before relaying it
-- [ ] Only the hostname the client connects to
-> Encryption only protects you if the key belongs to the real server. Without certificate validation the client happily negotiates keys with the attacker, who opens a second TLS connection to the real server and sits in the middle.
+- [ ] Only the name of the host the client connects to
+- [x] Everything: they present their own certificate, the client accepts it, and they read and change the traffic before passing it on
+- [ ] Nothing, unless they also steal the real server's private key
+> The traffic is encrypted, but with keys agreed with the attacker, who opens a second TLS connection to the real server and sits in the middle. Seeing only the hostname is what an eavesdropper gets when verification is *on*. The real private key would matter if the client checked who it was talking to; with `verify=False`, any homemade certificate does the job.
 
 Q: An internal service's certificate is signed by the company's private CA, and requests fail with "unable to get local issuer certificate". What is the right fix?
-- [ ] Set `verify=False` only for that one host
+- [x] Tell the client to trust the company CA, for example `verify="/etc/ssl/certs/internal-ca.pem"`
+- [ ] Set `verify=False`, but only for that one host
 - [ ] Catch the SSL error and retry over plain HTTP
-- [x] Configure the client to trust the company CA (for example `verify="/etc/ssl/certs/internal-ca.pem"`) so verification stays on
-> The error means the client doesn't know your CA, not that verification is broken. Adding the CA keeps every check (chain, expiry, hostname) and still rejects certificates an attacker made.
+- [ ] Set `verify=False`, since the service is only reachable from the internal network
+> The error means "I don't know this CA", so introduce them. Every check stays on, and an attacker's homemade certificate is still rejected. Switching verification off for one host exposes exactly the host your API key goes to. Falling back to HTTP lets an attacker trigger the downgrade just by causing an SSL error. And "internal only" holds until the first compromised laptop, or printer, joins the network.
 
 Q: A Java client uses the default trust store but installs a `HostnameVerifier` that always returns `true`. Is that safe?
-- [ ] Yes, the chain is still verified against trusted CAs
-- [x] No: anyone with a valid certificate for *any* domain, such as their own `attacker.example`, can impersonate the server
-- [ ] Yes, as long as the certificate is not expired
-> Getting a publicly trusted certificate for a domain you own is free and takes minutes. The hostname check is what ties the certificate to the server you meant to reach.
+- [ ] Yes, the certificate must still come from a trusted CA
+- [ ] Yes, as long as the certificate hasn't expired
+- [ ] No, because without the hostname check the traffic is no longer encrypted
+- [x] No, anyone with a valid certificate for *any* domain, such as their own `attacker.example`, can impersonate the server
+> This is checking that a passport is genuine without looking at the name in it. A trusted certificate for a domain you own is free and takes minutes to get, so "trusted CA" and "in date" are easy for an attacker to satisfy. The traffic is still encrypted; it's just encrypted to the wrong party. The hostname check ties the certificate to the server you meant to reach.
 
 Q: Which custom .NET validation callback is correct for adding certificate pinning?
 - [ ] `(msg, cert, chain, errors) => true`
-- [ ] `(msg, cert, chain, errors) => cert.GetCertHashString() == pinnedHash`
 - [x] `(msg, cert, chain, errors) => errors == SslPolicyErrors.None && cert.GetCertHashString() == pinnedHash`
-> The callback replaces the platform's decision. The pin-only version ignores `errors`, so the pinned certificate keeps being accepted after it expires or when it is presented for a host name it wasn't issued for. A pin narrows trust; it doesn't replace the chain, expiry and name checks. Start from the platform's verdict and only add checks.
+- [ ] `(msg, cert, chain, errors) => cert.GetCertHashString() == pinnedHash`
+- [ ] `(msg, cert, chain, errors) => errors == SslPolicyErrors.None || cert.GetCertHashString() == pinnedHash`
+> Your callback *replaces* the platform's decision, so start from its verdict in `errors` and only make it stricter. Returning `true` accepts everyone. The pin-only version ignores `errors`, so the pinned certificate is still accepted after it expires or for a hostname it wasn't issued for. The version with `||` looks almost right, but any certificate that passes the normal checks gets in without matching the pin, so the pin adds nothing.
 
-Q: Why did Apple's 2014 "goto fail" bug matter even though iOS had certificate validation turned on?
-- [ ] It disabled HTTPS entirely
-- [x] A duplicated `goto fail;` line skipped the signature check on the server's key exchange, so a man-in-the-middle could impersonate servers using the real site's certificate without its private key
-- [ ] It only affected self-signed certificates
-> Validation means *all* of the checks run. One unconditional jump skipped proof that the server held the certificate's private key. A test with a forged handshake or a code-coverage check would have caught it. An unreachable-code warning could also have flagged it, but Clang's `-Wunreachable-code` is not part of `-Wall`, and with `-Wall` neither GCC nor Clang warned.
+Q: In Apple's "goto fail" bug, one check was skipped: the signature proving the server holds its certificate's private key. The certificate itself was still checked. Why was that so bad?
+- [ ] It wasn't: a valid certificate is proof enough of who the server is
+- [ ] It meant that connections silently fell back to plain HTTP
+- [x] Certificates are public, so an attacker could show the real site's certificate without owning its private key
+- [ ] It only mattered for servers with self-signed certificates
+> A server hands its certificate to everyone who connects, so having a copy proves nothing. The signature is what shows that the sender owns the matching private key. The connection stayed on HTTPS, which is why nothing looked wrong, and ordinary sites with proper certificates were the ones being impersonated. The lesson for your own code: test that bad connections *fail*. A test suite that only makes successful connections passes happily with verification switched off.
