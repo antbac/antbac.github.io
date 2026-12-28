@@ -35,7 +35,7 @@ static HttpClient billingClient() throws Exception {
 ```
 
 ## Why
-An empty `checkServerTrusted` never throws, so every certificate is "trusted". Any man-in-the-middle can present a self-made certificate and read or modify the traffic. This hand-written trust manager is one of the patterns the 2012 study *The Most Dangerous Code in the World* found in real SDKs.
+An empty `checkServerTrusted` never throws, so it doesn't matter who issued the certificate. `HttpClient` still compares the hostname, but that doesn't help: a man-in-the-middle writes the right name into a self-made certificate, and can then read or modify the traffic. This hand-written trust manager is one of the patterns the 2012 study *The Most Dangerous Code in the World* found in real SDKs.
 
 ## Fix
 Build a `KeyStore` holding only the internal CA and let `TrustManagerFactory` create a real trust manager from it. `HttpClient` then validates the chain against that CA and checks the hostname by default. `java.net.http.HttpClient` has no `HostnameVerifier` hook; don't undo the name check with the JVM-wide `jdk.internal.httpclient.disableHostnameVerification` property (meant for tests), and with `HttpsURLConnection` never install a `HostnameVerifier` that returns `true`.

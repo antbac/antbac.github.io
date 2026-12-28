@@ -10,6 +10,9 @@
   https://codeql.github.com/codeql-query-help/go/go-disabled-certificate-check/
   https://github.com/securego/gosec (rule G402: TLS InsecureSkipVerify set true)
   https://curl.se/libcurl/c/CURLOPT_SSL_VERIFYHOST.html (history of value 1; defaults 1L/2L)
+  https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.x509certificate2.createfrompemfile (also needs a private key, so it can't load a CA certificate; X509Certificate2Collection.ImportFromPemFile can)
+  https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.x509chainpolicy.revocationmode (default Online; SslClientAuthenticationOptions.CertificateRevocationCheckMode defaults to NoCheck and is ignored once CertificateChainPolicy is set)
+  Checked by running (Dec 2026): the C# example on .NET 10 and the Java trust-all manager, against local servers with a private-CA, a self-signed and a wrong-name certificate. The parameterless GetCertHashString() returns a SHA-1 hash.
   https://nodejs.org/api/tls.html (ca option replaces the default roots)
   https://www.imperialviolet.org/2014/02/22/applebug.html (goto fail: the duplicated line and why the signature check was skipped)
   https://mail.openjdk.org/pipermail/net-dev/2025-March/025984.html (java.net.http.HttpClient: no HostnameVerifier; disableHostnameVerification property is test-only)
@@ -72,9 +75,9 @@ Q: A Java client uses the default trust store but installs a `HostnameVerifier` 
 
 Q: Which custom .NET validation callback is correct for adding certificate pinning?
 - [ ] `(msg, cert, chain, errors) => true`
-- [x] `(msg, cert, chain, errors) => errors == SslPolicyErrors.None && cert.GetCertHashString() == pinnedHash`
-- [ ] `(msg, cert, chain, errors) => cert.GetCertHashString() == pinnedHash`
-- [ ] `(msg, cert, chain, errors) => errors == SslPolicyErrors.None || cert.GetCertHashString() == pinnedHash`
+- [x] `(msg, cert, chain, errors) => errors == SslPolicyErrors.None && cert.GetCertHashString(HashAlgorithmName.SHA256) == pinnedHash`
+- [ ] `(msg, cert, chain, errors) => cert.GetCertHashString(HashAlgorithmName.SHA256) == pinnedHash`
+- [ ] `(msg, cert, chain, errors) => errors == SslPolicyErrors.None || cert.GetCertHashString(HashAlgorithmName.SHA256) == pinnedHash`
 > Your callback *replaces* the platform's decision, so start from its verdict in `errors` and only make it stricter. Returning `true` accepts everyone. The pin-only version ignores `errors`, so the pinned certificate is still accepted after it expires or for a hostname it wasn't issued for. The version with `||` looks almost right, but any certificate that passes the normal checks gets in without matching the pin, so the pin adds nothing.
 
 Q: In Apple's "goto fail" bug, one check was skipped: the signature proving the server holds its certificate's private key. The certificate itself was still checked. Why was that so bad?

@@ -5,7 +5,8 @@ context: Spring MVC signed unsubscribe links
 ## Vulnerable
 ```java
 @GetMapping("/unsubscribe")
-public String unsubscribe(@RequestParam String email, @RequestParam String sig) {
+public String unsubscribe(@RequestParam String email, @RequestParam String sig)
+        throws GeneralSecurityException {
     Mac mac = Mac.getInstance("HmacSHA256");
     mac.init(new SecretKeySpec(linkKey, "HmacSHA256"));
     String expected = HexFormat.of().formatHex(mac.doFinal(email.getBytes(UTF_8)));
@@ -20,7 +21,8 @@ public String unsubscribe(@RequestParam String email, @RequestParam String sig) 
 ## Secure
 ```java
 @GetMapping("/unsubscribe")
-public String unsubscribe(@RequestParam String email, @RequestParam String sig) {
+public String unsubscribe(@RequestParam String email, @RequestParam String sig)
+        throws GeneralSecurityException {
     Mac mac = Mac.getInstance("HmacSHA256");
     mac.init(new SecretKeySpec(linkKey, "HmacSHA256"));
     byte[] expected = HexFormat.of().formatHex(mac.doFinal(email.getBytes(UTF_8))).getBytes(UTF_8);

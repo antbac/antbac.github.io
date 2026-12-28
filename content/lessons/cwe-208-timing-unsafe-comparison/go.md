@@ -36,4 +36,4 @@ func gitlabHook(w http.ResponseWriter, r *http.Request) {
 Go's string comparison exits at the first differing byte. This is the same bug as Coolify's CVE-2026-27882: an unauthenticated attacker times forbidden responses to recover the webhook secret, then sends forged push events that start deployments.
 
 ## Fix
-`subtle.ConstantTimeCompare` (in `crypto/subtle`) touches every byte and returns 1 only on an exact match. It returns 0 immediately when the lengths differ, which reveals only the length, so use a long, fixed-length random secret. For HMAC signatures, use `hmac.Equal`.
+`subtle.ConstantTimeCompare` (in `crypto/subtle`) touches every byte and returns 1 only on an exact match. It returns 0 immediately when the lengths differ, which reveals only the length, so use a long, fixed-length random secret. Refuse to start if the variable is missing: two empty values are equal, so an empty secret would let in every request without a token. For HMAC signatures, use `hmac.Equal`.
