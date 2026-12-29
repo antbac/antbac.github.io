@@ -10,6 +10,8 @@
   https://nvd.nist.gov/vuln/detail/CVE-2025-27516 and GHSA-cpwx-vrp4-4pq7 (Jinja < 3.1.6: |attr filter reaches str.format and escapes the SandboxedEnvironment)
   https://nvd.nist.gov/vuln/detail/CVE-2025-25362 (spacy-llm 0.7.2: LLM prompt template field rendered by Jinja2, arbitrary code execution)
   https://jinja.palletsprojects.com/en/stable/sandbox/
+  https://github.com/Shopify/liquid (README: "non evaling and secure", made so that users can edit templates; it has for and if tags, so it isn't logic-less)
+  https://portswigger.net/web-security/cross-site-scripting/contexts/client-side-template-injection and the OWASP WSTG page "Testing for Client-Side Template Injection" ({{7*7}} can also be evaluated in the browser; confirmed through search results)
   https://freemarker.apache.org/docs/app_faq.html#faq_template_uploading_security (TemplateClassResolver, ?new and ?api; also says to restrict
   the object wrapper with a WhitelistMemberAccessPolicy, that SAFER_RESOLVER is not enough, and that DoS can't be prevented at the FreeMarker level)
   https://pkg.go.dev/text/template (range accepts an integer, so a template can loop without any data)
@@ -53,11 +55,11 @@ Criminals like this bug as well. VMware Workspace ONE Access (CVE-2022-22954, CV
 ## Prevention
 - Treat template source as code: load templates only from files or constants you ship. Pass user input as a variable in the data (`{{ name }}`), never by concatenating, formatting or interpolating it into the template string.
 - Look for the functions that compile a string as a template, such as `render_template_string`, `Environment.from_string`, `ejs.render`, `pug.compile`, `new Template(..., new StringReader(...))`, `template.New(...).Parse(...)` and `CompileRenderStringAsync`, and check that their first argument is never built from input.
-- If users really must write templates (e-mail designers, notification texts, LLM prompt configs), use a logic-less engine (Mustache, Liquid with no custom filters) or a sandbox (`jinja2.sandbox.ImmutableSandboxedEnvironment`; FreeMarker with `TemplateClassResolver.ALLOWS_NOTHING_RESOLVER`, `?api` left disabled, and an object wrapper with a `WhitelistMemberAccessPolicy` so templates can call only the Java methods you allow). Keep the engine patched, since sandboxes are bypassed from time to time.
+- If users really must write templates (e-mail designers, notification texts, LLM prompt configs), use a logic-less engine (Mustache), an engine designed for templates written by users (Liquid; it has loops and conditions but doesn't run host-language code, so review any custom tags and filters you add), or a sandbox (`jinja2.sandbox.ImmutableSandboxedEnvironment`; FreeMarker with `TemplateClassResolver.ALLOWS_NOTHING_RESOLVER`, `?api` left disabled, and an object wrapper with a `WhitelistMemberAccessPolicy` so templates can call only the Java methods you allow). Keep the engine patched, since sandboxes are bypassed from time to time.
 - Pass the template a small view object with only the values it needs, not your whole user, request, config or service objects. Whatever the template can reach, an injected template can reach too.
 - Render user-authored templates in a low-privilege process or container with no secrets in its environment and no outbound network, and with time and output-size limits.
 - Don't hand the request body or query to a renderer as its whole options/data object: several engines read settings from it (EJS CVE-2022-29078 let `?settings[view options][outputFunctionName]=...` inject code).
-- Test with polyglot probes such as `${{<%[%'"}}%\` and `{{7*7}}`/`${7*7}`/`<%= 7*7 %>` in every field that ends up in rendered text, including e-mails and PDFs. An error or a `49` means the input reached the template.
+- Test with polyglot probes such as `${{<%[%'"}}%\` and `{{7*7}}`/`${7*7}`/`<%= 7*7 %>` in every field that ends up in rendered text, including e-mails and PDFs. A `49` means that some template engine evaluated the input, and an error is a strong hint. Look at the raw response, not the page in your browser: if the server sent `{{7*7}}` and the browser turned it into `49`, a front-end framework such as AngularJS did the sum. That is client-side template injection, which leads to XSS rather than code on your server.
 
 ## Quiz
 Q: A Flask view returns `render_template_string("<h1>Hi " + name + "</h1>")`. A user sets their name to `{{7*7}}` and the page shows `Hi 49`. What does that prove?

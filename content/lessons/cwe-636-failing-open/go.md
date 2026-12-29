@@ -38,7 +38,7 @@ func verifyOwner(ctx context.Context, image, publisher string) error {
 ```
 
 ## Why
-In Go, a `nil` error means "all good", and here it is returned for a check that never ran. An attacker requests lots of images until the registry answers `429 Too Many Requests`, and then publishes someone else's image under their own name. On a busy day they don't even have to do that much. The other errors are handled correctly, which makes this one easy to miss in review.
+In Go, a `nil` error means "all good", and here it is returned for a check that never ran. The image registry limits how often *your* server may ask, so an attacker submits image after image until your server has used up its quota and gets `429 Too Many Requests`. Then they publish someone else's image under their own name. On a busy day they don't even have to do that much. The other errors are handled correctly, which makes this one easy to miss in review.
 
 ## Fix
 "Too busy to check" is now an error like any other, so the caller stops the publication. Because it is wrapped with `%w`, the caller can still recognise `errRateLimited` with `errors.Is`, and answer `503` or put the job in a queue and retry. Slower publishing is a nuisance; a package with a false owner is a break-in.
