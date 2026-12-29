@@ -10,7 +10,7 @@
 // format of each file is documented in CONTRIBUTING.md. This file reports what that finds, checks
 // that the hand-written language list and totals in README.md and index.html still match the
 // content, and writes the output.
-// Exit code 1 on errors (malformed content), warnings for gaps (missing examples).
+// Exit code 1 on errors (malformed content), 2 on an unknown argument; warnings for gaps (missing examples).
 // The "generated" date in the output only changes when the content itself changes,
 // so rebuilding unchanged content leaves content.js byte-for-byte identical.
 
@@ -18,6 +18,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { ROOT, OUT } from "./lib/project.mjs";
 import { loadContent } from "./lib/content.mjs";
+
+// A mistyped --check would otherwise run a normal build and write the file.
+const unknown = process.argv.slice(2).filter((a) => !["--check", "--verbose"].includes(a));
+if (unknown.length) {
+  console.error(`error: unknown argument ${unknown.join(" ")}\nusage: node scripts/build.mjs [--check] [--verbose]`);
+  process.exit(2);
+}
 
 const CHECK = process.argv.includes("--check");
 const { cwes, categories, languages, errors, warnings } = loadContent({ verbose: process.argv.includes("--verbose") });

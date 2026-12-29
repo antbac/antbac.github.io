@@ -46,6 +46,23 @@ function checkWhitespace(file) {
   else if (/\n\s*\n$/.test(text)) err(file, "the file ends with blank lines; end it with a single newline");
 }
 
+// Leftovers no content file should have, wherever they are: the lines git adds around a merge
+// conflict, which would be published as lesson text or code, and characters nobody can see in an
+// editor (often pasted along with code from a web page), which break code a learner copies.
+const CONFLICT = /^(?:(?:<{7}|>{7}|\|{7})(?: .*)?|={7})$/;
+const INVISIBLE = /[\u00a0\u200b\u202a-\u202e\u2060\u2066-\u2069\ufeff]/;
+function checkLeftovers(file) {
+  const lines = fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n").split("\n");
+  const conflict = lines.findIndex((l) => CONFLICT.test(l));
+  if (conflict >= 0) err(file, `line ${conflict + 1} is a leftover merge conflict marker: ${lines[conflict].slice(0, 40)}`);
+  lines.forEach((l, i) => {
+    const m = l.match(INVISIBLE);
+    if (!m) return;
+    const code = m[0].codePointAt(0).toString(16).toUpperCase().padStart(4, "0");
+    err(file, `line ${i + 1} contains an invisible character (U+${code}) at column ${m.index + 1}; remove it, or use a normal space`);
+  });
+}
+
 // HTML comments are notes for contributors and are removed before parsing, everywhere in the file.
 // So one inside a code block would silently vanish from the example, and one that is never closed
 // would be published as lesson text.
@@ -64,7 +81,7 @@ function checkComments(file) {
   const open = kept.match(/^[ \t]*<!--.*$/m);
   if (open) err(file, `HTML comment is never closed with "-->": ${open[0].trim().slice(0, 60)}`);
 }
-const read = (file) => { checkWhitespace(file); checkComments(file); return readMarkdown(file); };
+const read = (file) => { checkWhitespace(file); checkLeftovers(file); checkComments(file); return readMarkdown(file); };
 
 // Names defined in the front-end, read from the JS so they never drift out of sync.
 // If the pattern stops matching, the check is skipped (warning) rather than failing the build.
@@ -162,6 +179,9 @@ function extractCode(text, marker, file, where, langId) {
       err(file, `${where}: "${other} " is not used in this block (use "${marker} ")`);
     } else if (MARKERS.some((x) => raw.startsWith(x) && raw.length > x.length && raw[x.length] !== " ")) {
       err(file, `${where}: marker needs a space after it: ${raw.slice(0, 40)}`);
+    } else if (/^\s+(?:>>>|\+\+\+)(?: |$)/.test(raw)) {
+      // Not read as a marker, so it would be shown as part of the code.
+      err(file, `${where}: a marker must be at the very start of the line, before the indentation: ${raw.trim().slice(0, 40)}`);
     }
     if (raw.startsWith(marker + " ") || raw === marker) {
       const line = raw.slice(marker.length + 1);
@@ -210,6 +230,12 @@ function checkNumber(file, what, key, value, { integer = false } = {}) {
 // Prose fields are rendered by the tiny inline-Markdown renderer in assets/js/app.js
 // (`code`, **bold**, *italic*, [text](https://...), blank line = new paragraph).
 // Catch markup that renderer would show literally instead of formatting.
+const UNSUPPORTED = [
+  [/(?<!\w)(_{1,2})[^\s_](?:[^_]*[^\s_])?\1(?!\w)/, "use *italic* or **bold**, or put a name like __init__ in backticks"],
+  [/!\[[^\]]*\]\(\)/, "images are not supported"],
+  [/\[[^\]]+\]\s+\(https?:/, "a link has no space between ] and ("],
+  [/&(?:[a-z][a-z0-9]+|#\d+|#x[\da-f]+);/i, "type the character itself instead of an HTML entity"],
+];
 function checkInline(file, where, text) {
   if (!text) return;
   for (const para of text.split(/\n{2,}/)) {
@@ -220,6 +246,14 @@ function checkInline(file, where, text) {
     if ((prose.match(/\*\*/g) || []).length % 2) err(file, `${where}: unbalanced ** (bold must open and close in the same paragraph): ${snippet}`);
     for (const m of prose.matchAll(/\[[^\]]+\]\(([^)]*)\)/g)) {
       if (!/^https?:[^\s]+$/.test(m[1])) err(file, `${where}: links must be absolute http(s) URLs without spaces, got "${m[1]}"`);
+      // The renderer ends the link at the first ")".
+      else if (m[1].includes("(")) err(file, `${where}: write ( and ) inside a link's URL as %28 and %29, got "${m[1]}"`);
+    }
+    // Markdown and HTML that work elsewhere but that this renderer doesn't know.
+    const text = prose.replace(/\]\([^)]*\)/g, "]()"); // a URL may contain _ or &
+    for (const [pattern, advice] of UNSUPPORTED) {
+      const m = text.match(pattern);
+      if (m) err(file, `${where}: "${m[0].trim().slice(0, 40)}" would show literally on the site; ${advice}`);
     }
     // Lists, headings, quotes, tables and code blocks: the renderer joins the lines of a paragraph.
     const block = para.match(/^[ \t]*(?:[-*+] |\d{1,2}[.)] |#{1,6} |> |\||```).*$/m);

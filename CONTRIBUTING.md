@@ -36,6 +36,8 @@ Every lesson file has the same `# CWE-<id>` heading as its folder (as its first 
 4. Before committing, `npm test` (no install needed) runs the same checks as CI's check job: `node scripts/build.mjs --check` and the tooling self-test.
 5. Commit the Markdown **and** the regenerated `assets/data/content.js` together. CI runs `node scripts/build.mjs --check`, which fails if they don't match, and the smoke test. Never edit `content.js` by hand.
 
+**Merge conflicts:** `content.js` holds all lessons on one line, so it conflicts whenever two branches change content. Don't resolve it by hand: resolve the files in `content/`, run `node scripts/build.mjs` (it overwrites the conflicted `content.js`) and commit the result. If both branches added a lesson, the build also reports a duplicate `order` and an outdated lesson total in `README.md`.
+
 ## Text and file rules
 
 These apply to every file in `content/`; the build rejects what breaks them, unless noted.
@@ -44,12 +46,13 @@ These apply to every file in `content/`; the build rejects what breaks them, unl
 
 - `` `inline code` ``, `**bold**`, `*italic*` and `[text](https://…)` links (absolute `http(s)` URLs only).
 - A blank line starts a new paragraph; other line breaks become spaces.
-- Nothing else: no lists, headings, quotes, tables or code blocks inside the text. HTML tags are not rejected, but they show up literally.
+- Nothing else: no lists, headings, quotes, tables, code blocks or images inside the text, no `_underscore_` emphasis and no HTML entities such as `&lt;` (type the character itself). HTML tags are not rejected, but they show up literally.
+- In a link's URL, write `(` and `)` as `%28` and `%29`.
 - Close every `` ` `` and `**` in the paragraph that opens it, and don't put a bare `*` inside bold text (inside `` `code` `` it is fine).
 
 `name`, `short`, `context` and the category hints are plain text; the build rejects inline code, bold and links in them.
 
-**Files** end with a single newline and have no trailing spaces or tabs; the repository's `.editorconfig` sets most editors up to do this for you. Line endings may be LF or CRLF.
+**Files** end with a single newline and have no trailing spaces or tabs; the repository's `.editorconfig` sets most editors up to do this for you. Line endings may be LF or CRLF. The build also rejects leftover merge conflict markers (`<<<<<<<`) and invisible characters such as non-breaking spaces, which tend to come along with pasted code.
 
 **HTML comments** (`<!-- ... -->`) are stripped before parsing, so you can leave notes for other contributors anywhere outside a code block (every `lesson.md` keeps its sources in one at the top; see "Add a new weakness"). Inside a code block they would vanish from the example, so the build rejects them there, as it does a comment that is never closed.
 
@@ -104,6 +107,7 @@ Rules:
 
 - Prefix vulnerable lines with `>>> ` (these are the "correct answers" in *Spot the bug*).
 - Prefix fixed lines with `+++ ` to highlight them.
+- A marker goes at the very start of the line, before the code's indentation.
 - Mark only lines that contain code; a marker on an empty line is rejected.
 - Indent code with spaces, except Go, which is indented with tabs as `gofmt` does (`TAB_INDENTED` in `scripts/lib/project.mjs`); the build rejects the other kind of indentation, which usually means code was pasted from somewhere else.
 - The marker is followed by one space, then the line as written. Use `>>> ` only in *Vulnerable* and `+++ ` only in *Secure*; the build rejects a marker in the wrong block or without its space.

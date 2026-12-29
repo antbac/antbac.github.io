@@ -139,6 +139,16 @@ const BROKEN = [
   ["blank lines at the end of the file", "content/categories.md", (t) => t + "\n\n", "ends with blank lines"],
   ["tab indentation in a space-indented language", `${L}/python.md`, sub(/^>>>     /m, ">>> \t"), "is indented with a tab; python code is indented with spaces"],
   ["space indentation in Go", `${L}/go.md`, sub(/^\t(?=\S)/m, "    "), "is indented with spaces; go code is indented with tabs"],
+  ["merge conflict markers in text", `${L}/lesson.md`, sub("## Impact\n", "## Impact\n<<<<<<< HEAD\nOne.\n=======\nTwo.\n>>>>>>> topic\n\n"), "leftover merge conflict marker"],
+  ["merge conflict marker in code", `${L}/python.md`, sub(/^>>> /m, "=======\n>>> "), "leftover merge conflict marker"],
+  ["invisible character in code", `${L}/python.md`, sub(/^>>> /m, ">>> \u00a0"), "invisible character (U+00A0)"],
+  ["byte order mark at the start of the file", `${L}/lesson.md`, (t) => "\ufeff" + t, "invisible character (U+FEFF)"],
+  ["marker after the indentation", `${L}/python.md`, sub(/^>>> /m, "    >>> x = 1\n>>> "), "a marker must be at the very start of the line"],
+  ["link URL with parentheses", `${L}/lesson.md`, sub("## Impact\n", "## Impact\nSee [a](https://x.test/A_(b)).\n\n"), "as %28 and %29"],
+  ["underscore emphasis", `${L}/lesson.md`, sub("## Impact\n", "## Impact\nThis is __bold__.\n\n"), `"__bold__" would show literally`],
+  ["image", `${L}/lesson.md`, sub("## Impact\n", "## Impact\nSee ![a](https://x.test/a.png).\n\n"), "images are not supported"],
+  ["space inside a link", `${L}/lesson.md`, sub("## Impact\n", "## Impact\nSee [a] (https://x.test/).\n\n"), "a link has no space between"],
+  ["HTML entity in text", `${L}/lesson.md`, sub("## Impact\n", "## Impact\nA &lt;b&gt; tag.\n\n"), `"&lt;" would show literally`],
 ];
 
 const before = readTmp(OUT);
@@ -255,6 +265,24 @@ for (const [name, files, expected] of WARNINGS) {
   const r = run("build.mjs", "--check");
   fs.writeFileSync(tmp(OUT), before);
   check("--check fails on a hand-edited content.js", r.code === 1 && r.out.includes("is out of date"), r.out);
+}
+
+// A mistyped option must not fall through to a build that writes content.js.
+{
+  fs.writeFileSync(tmp(OUT), before + "// stale\n");
+  const r = run("build.mjs", "--chekc");
+  check("build.mjs rejects an unknown argument and writes nothing", r.code === 2 && r.out.includes("unknown argument --chekc") && readTmp(OUT) === before + "// stale\n", r.out);
+  fs.writeFileSync(tmp(OUT), before);
+}
+
+// Text that looks like the unsupported Markdown above but is fine.
+{
+  const original = readTmp(`${L}/lesson.md`);
+  fs.writeFileSync(tmp(`${L}/lesson.md`), sub("## Impact\n", "## Impact\nA snake_case_name, `__init__`, `&lt;`, R&D; [a](https://x.test/_b_?c=1&lt=2) and [b](https://x.test/A_%28b%29).\n\n")(original));
+  const r = run("build.mjs");
+  fs.writeFileSync(tmp(`${L}/lesson.md`), original);
+  fs.writeFileSync(tmp(OUT), before);
+  check("build accepts underscores, entities and brackets where they are harmless", r.code === 0, r.out);
 }
 
 // CRLF line endings (a Windows checkout with core.autocrlf) are not mistaken for changes.
