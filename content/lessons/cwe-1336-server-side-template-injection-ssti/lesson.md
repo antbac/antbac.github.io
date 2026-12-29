@@ -20,6 +20,9 @@
   (Tandoor, spacy-llm, PySpur, Skyvern), plus the Jinja sandbox escape CVE-2025-27516.
   The published site and some advisory hosts could not be fetched from the authoring sandbox; details come from NVD, GitHub advisories
   and vendor pages as summarized in search results, and from the project READMEs.
+  https://blog.orange.tw/2016/04/bug-bounty-uber-ubercom-remote-code_7.html (original address of the Uber write-up, 7 April 2016: the name was stored, then used to build the e-mail template; a loop expression ran too; a sandbox limited some dangerous functions)
+  https://unit42.paloaltonetworks.com/cve-2022-22954-vmware-vulnerabilities/ (VMware: advisory 6 April 2022, exploitation confirmed 13 April, Mirai variants dropped)
+  Checked by running (Dec 2026, Flask with Jinja2 3.1.6): every Jinja2 payload and quiz option in this file, including what escape() does to them.
 -->
 # CWE-1336
 order: 37
@@ -28,10 +31,24 @@ short: Server-Side Template Injection (SSTI)
 category: Injection
 
 ## Summary
-Template engines such as Jinja2, FreeMarker, EJS, Razor and Go's `text/template` turn a *template* plus *data* into text. The template is code: `{{ user.name }}` looks up a value, `{% for %}` loops, and most engines can also call methods, read object attributes and import classes. Server-side template injection happens when user input becomes part of the **template** instead of being passed in as **data**. The usual cause is string building: `render_template_string("<p>Hello " + name + "</p>")` instead of `render_template_string("<p>Hello {{ name }}</p>", name=name)`. Both look the same with a normal name. With `{{7*7}}` as the name, the first prints `Hello 49`, because the engine evaluated it. Walk-through: an attacker types `{{7*7}}` into a profile, a support form or a custom e-mail subject, and the welcome e-mail says "Hi 49". Different engines answer differently (`${7*7}` for FreeMarker, `<%= 7*7 %>` for EJS), so a few probes tell the attacker which engine runs, a method James Kettle described in his 2015 Black Hat research. Then they climb from any object to the runtime: in Jinja2, `{{ cycler.__init__.__globals__.os.popen('id').read() }}` runs a shell command, and in FreeMarker `${"freemarker.template.utility.Execute"?new()("id")}` does the same. It is related to cross-site scripting, but XSS runs in the victim's browser, while SSTI runs on your server. Output escaping does not help, because the problem is not in the output: the engine has already executed the attacker's code while building it. The same mistake appears outside web pages: in e-mail and PDF generators, chat-bot and LLM prompt templates, and anywhere a "customizable message" is built by concatenation.
+Every "Hi Alice, your order has shipped" message starts as a form letter with blanks in it: "Hi ____, your order has shipped". Software that fills in such letters is called a *template engine* (Jinja2, FreeMarker, EJS, Razor, Go's `text/template`). You give it a **template**, the letter with its blanks, and **data**, the words that go in them.
+
+The catch is that the template is really a small program. In Jinja2, `{{ user.name }}` looks up a value, `{% for %}` loops, and most engines can also call methods. Server-side template injection (SSTI) happens when user input ends up in the **template** instead of the **data**. You wanted the customer to fill in the blank. You handed them the pen and the letterhead.
+
+In code, the difference is tiny. This is safe: `render_template_string("<p>Hi {{ name }}</p>", name=name)`. This is not: `render_template_string("<p>Hi " + name + "</p>")`. Both greet Alice perfectly, so tests pass and reviewers nod. Now a customer signs up with the name `{{7*7}}`. The safe version prints `Hi {{7*7}}`, which is odd but harmless. The unsafe one prints `Hi 49`. Your greeting just did arithmetic for a stranger.
+
+Walk-through: the attacker first types a sum into every field that might come back in a page, an e-mail or a PDF. Engines use different syntax (`{{7*7}}` for Jinja2, `${7*7}` for FreeMarker, `<%= 7*7 %>` for EJS), so whichever one comes back as `49` also hints at which engine is running. Next they swap the sum for something useful. In Jinja2, `{{ config.SECRET_KEY }}` prints the key that signs a Flask app's sessions. Then they climb: `{{ cycler.__init__.__globals__.os.popen('id').read() }}` starts at `cycler`, a harmless helper that Jinja2 offers to every template, steps from there to Python's `os` module, and runs a shell command. A sign-up form has become a terminal.
+
+SSTI is easily mistaken for cross-site scripting, because both start with odd text in a form. But XSS runs in the victim's *browser*, and SSTI runs on your *server*. Escaping the output doesn't help either: by the time there is any output to escape, the attacker's code has already run. And look beyond web pages. The same bug lives in e-mail and PDF generators, chatbot and LLM prompt templates, and anywhere someone built a "customizable message" with a `+`.
 
 ## Impact
-In engines that expose the host language (Jinja2, Mako, FreeMarker, Velocity, Thymeleaf expressions, EJS, Pug, Razor), SSTI usually means remote code execution with the application's privileges, and from there the database, cloud credentials and the rest of the network. Engines with less power still leak: Go templates and C++ Inja can read the fields of the data passed to them (configuration, API keys, other users' records) and loop until the server runs out of CPU; Go templates can also call the data's exported methods, and Inja can include files from disk unless that is switched off. In 2016 Orange Tsai found that Uber rendered the profile name as a Jinja2 template in an e-mail, so `{{ '7'*7 }}` came back as `7777777` and could be escalated to code execution. VMware Workspace ONE Access (CVE-2022-22954, CVSS 9.8) evaluated a FreeMarker template built from request input. It took one unauthenticated request, it was mass-exploited within days to install Mirai bots and backdoors, and CISA ordered US agencies to patch. Atlassian Confluence (CVE-2023-22527, CVSS 10) had an unauthenticated template injection that attackers began exploiting at scale days after disclosure, for example to install crypto-miners. In 2025, Tandoor Recipes (CVE-2025-23211, CVSS 9.9, fixed in 1.5.24) let any logged-in user put Jinja2 syntax in a recipe and run commands, as root in the default Docker setup, and spacy-llm (CVE-2025-25362) rendered a user-supplied LLM prompt template with Jinja2 and allowed code execution. Even Jinja's sandbox has had escapes (for example CVE-2025-27516, fixed in 3.1.6).
+In engines that can reach the host language (Jinja2, Mako, FreeMarker, Velocity, Thymeleaf expressions, EJS, Pug, Razor), SSTI usually means **remote code execution** with your application's privileges. From there it is a short walk to the database and the cloud credentials.
+
+Weaker engines still leak. Go templates and C++ Inja can print any field of the data they were given, such as API keys or other users' records, and can loop until the CPU gives up. Go templates can also call the data's exported methods, and Inja can include files from disk unless that is switched off.
+
+A real incident: in 2016 the researcher Orange Tsai changed his **Uber** profile name to `{{ '7'*7 }}`. Then an e-mail from Uber arrived, and where his name should have been it said `7777777`. That answer gives away more than the bug. Multiply the *text* "7" by seven and Python repeats it, where many other languages would say 49, so it points to Python, and to Jinja2 in particular. A name with a loop in it ran too, and he reported the bug to Uber as remote code execution. The name had been saved in one place and pasted into a template in another, which is why testing only the form you typed it into isn't enough.
+
+Criminals like this bug as well. VMware Workspace ONE Access (CVE-2022-22954, CVSS 9.8) could be made to run commands with one request and no login. VMware published the fix on 6 April 2022, and a week later confirmed that attackers were already using the hole; some installed Mirai botnet malware. Atlassian Confluence (CVE-2023-22527, CVSS 10) followed a similar script. And in 2025, Tandoor Recipes (CVE-2025-23211, CVSS 9.9) let any logged-in user run commands on the server by hiding template code in a recipe. Season to taste.
 
 ## Prevention
 - Treat template source as code: load templates only from files or constants you ship. Pass user input as a variable in the data (`{{ name }}`), never by concatenating, formatting or interpolating it into the template string.
@@ -44,31 +61,36 @@ In engines that expose the host language (Jinja2, Mako, FreeMarker, Velocity, Th
 
 ## Quiz
 Q: A Flask view returns `render_template_string("<h1>Hi " + name + "</h1>")`. A user sets their name to `{{7*7}}` and the page shows `Hi 49`. What does that prove?
-- [ ] The page is vulnerable to reflected XSS
-- [x] The name is being compiled as part of the Jinja2 template, so the attacker can write template code that runs on the server
-- [ ] Jinja2 has a bug in its arithmetic handling
-> The engine evaluated the expression, so the input is template source, not data. From there the attacker can walk from any object to Python's `os` module and run commands. XSS would only affect the browser; this runs on the server.
+- [ ] The page has a cross-site scripting bug, so other visitors' browsers are at risk
+- [ ] Not much: the engine can do sums, but a sum can't hurt anyone
+- [x] The name is compiled as part of the template, so the attacker can run template code on the server
+- [ ] The view forgot to check that names contain only letters
+> The sum is harmless, but it proves that the *server* evaluates whatever is typed. The next name won't be a sum: it will walk from a template object to Python's `os` module and run a command. XSS would run in a browser, and this 49 was calculated before the page was sent. Letters-only names would block this payload (and annoy everyone called O'Brien), but the bug is that the name is in the template at all.
 
-Q: Which change fixes the Flask view above?
-- [ ] HTML-escape `name` with `markupsafe.escape` before concatenating it
-- [ ] Remove `{` and `}` from the name
+Q: Which change properly fixes the Flask view above?
 - [x] `render_template_string("<h1>Hi {{ name }}</h1>", name=name)`
-> Passing the value as data means the engine never parses it, and Jinja2 autoescapes it for HTML. `escape()` doesn't touch `{{ }}`, so the injection still works. Stripping braces is a blocklist that breaks legitimate input and misses other syntax such as `{% %}`.
+- [ ] `render_template_string("<h1>Hi %s</h1>" % name)`
+- [ ] `render_template_string("<h1>Hi " + escape(name) + "</h1>")`
+- [ ] `render_template_string("<h1>Hi " + name.replace("{{", "") + "</h1>")`
+> The template is now a constant and the name is data, so Jinja2 never parses it, and Flask HTML-escapes it as a bonus. `%s` looks like a placeholder, but Python fills it in *before* Jinja2 sees the string, so it is the same bug as `+`. `escape()` changes `<`, `>`, `&` and quotes but leaves braces alone, so `{{7*7}}` and `{{ config }}` still work. Removing `{{` misses `{% %}`, which can run code too.
 
-Q: A Go service builds `template.New("p").Parse("Hello " + name)` with `html/template` and executes it with a struct holding the current user and the app config. Go templates can't import packages or run shell commands. What can an attacker still do?
+Q: A Go service runs `template.New("p").Parse("Hello " + name)` with `html/template`, and executes it with a struct holding the current user and the app config. Go templates can't import packages. What can an attacker still do?
 - [ ] Nothing, because `html/template` escapes the output
-- [x] Print any exported field reachable from the data, such as `{{.Config.StripeKey}}`, and call its exported methods
-- [ ] Only cause XSS in their own browser
-> Go templates are deliberately limited, but they can read every exported field and call every exported method of the data passed to `Execute`. The escaping applies to the *values* printed, not to the attacker's choice of what to print.
+- [ ] Nothing, because Go is compiled, so there is no code to inject at runtime
+- [ ] Run shell commands with `{{ os.popen "id" }}`
+- [x] Print any exported field the data can reach, such as `{{.Config.StripeKey}}`, and call its exported methods
+> Go templates are deliberately limited, so there is no route to a shell unless your own data offers one. But they can read every exported field of what you pass to `Execute`, and this app passed its config. Escaping makes a leaked key *display* safely, which is not much comfort. And although Go is compiled, the template is parsed while the program runs.
 
-Q: Your product lets customers design their own notification e-mails with template syntax. What is the safest design?
-- [ ] Use the same full-featured Jinja2 environment as the rest of the app, but review templates once a month
-- [x] Use a logic-less or sandboxed engine, pass only a small set of plain values, and render in an isolated low-privilege worker with time limits
-- [ ] Block the words `os`, `import` and `__class__` in submitted templates
-> Customer templates are untrusted code. Limit what the language can do (logic-less or sandboxed), limit what data it can see, and limit the damage if a sandbox escape like CVE-2025-27516 turns up. Keyword blocklists are bypassed with string tricks such as `'__cla'~'ss__'` or the `|attr` filter.
+Q: Your product lets customers design their own notification e-mails using template syntax. What is the safest design?
+- [ ] Use the app's normal Jinja2 environment, and turn on autoescaping
+- [x] Use a logic-less or sandboxed engine, pass in a few plain values, and render in an isolated worker with time limits
+- [ ] Reject templates that contain `os`, `import` or `__class__`
+- [ ] Use the app's normal Jinja2 environment, but only for paying customers
+> Here customers write templates on purpose, so treat each one as a program from a stranger: limit what it can do, what it can see, and what breaks if it escapes (sandboxes do get bypassed, for example CVE-2025-27516 in Jinja2). Autoescaping only affects printed values, not what the template runs. Word lists fail to tricks like `'__cla' ~ 'ss__'`, where the template glues the banned word together itself. And attackers own credit cards, not always their own.
 
-Q: Why did CVE-2022-22954 in VMware Workspace ONE Access spread so fast?
-- [ ] It needed physical access to a device
-- [ ] It required a logged-in administrator to click a link
-- [x] One unauthenticated HTTP request reached a FreeMarker template built from request input, which gave command execution on internet-facing servers
-> No login and one request made it easy to scan and exploit at scale; attackers installed Mirai bots and backdoors within days. Template injection in a pre-authentication page is about as bad as it gets.
+Q: You are reviewing four snippets. `GREETING` is the constant `"Hi {{ name }}"`, and `name` comes from the user. Which one is vulnerable?
+- [ ] `render_template("hi.html", name=name)`
+- [ ] `env.from_string(GREETING).render(name=name)`
+- [x] `env.from_string(GREETING.replace("{{ name }}", name)).render()`
+- [ ] `render_template_string(GREETING, name="{{7*7}}")`
+> Ask one question of each line: does user input reach the *template*, or only the *data*? The `replace` puts the name into the source before the engine reads it, so the attacker writes part of the program. Functions like `from_string` and `render_template_string` deserve a second look, but they are safe with a constant template. The last snippet even passes an attack string as data, and simply prints `Hi {{7*7}}`: engines don't evaluate the values they fill in.
