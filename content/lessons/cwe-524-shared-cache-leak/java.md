@@ -38,7 +38,7 @@ public ResponseEntity<List<Order>> list(@RequestParam(defaultValue = "0") int pa
 ```
 
 ## Why
-Spring builds the cache key from the method's parameters, and the only parameter is `page`. The user is looked up *inside* the method, where the cache can't see it. So page 0 has a single entry for the whole shop, and everyone gets the orders of whoever asked first.
+By default, Spring builds the cache key from the method's parameters, and the only parameter is `page`. The user is looked up *inside* the method, where the cache can't see it. So page 0 has a single entry for the whole shop, and everyone gets the orders of whoever asked first.
 
 ## Fix
 The user ID is now a parameter, so it becomes part of the key, together with the page. It still comes from the login and not from the request. A good rule for any cached method: everything the result depends on must be in its parameter list. The header does the same job for caches outside the application.
