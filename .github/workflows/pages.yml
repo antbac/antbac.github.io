@@ -1,5 +1,9 @@
 name: Deploy to GitHub Pages
 
+# Builds the content and publishes the repository root. While Settings -> Pages -> Source is "Deploy
+# from a branch", GitHub also runs its own "pages build and deployment", which publishes the branch
+# as committed, without this build; see "Deployment" in README.md.
+
 on:
   push:
     branches: [master, main]

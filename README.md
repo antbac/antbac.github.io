@@ -52,9 +52,10 @@ node scripts/smoke.mjs
 
 **Generated vs. hand-written:** `assets/data/content.js` is the only generated file. It is committed (so the site also works when served straight from the branch), but never edit it by hand: change `content/` and rebuild. `.gitattributes` marks it as generated, so GitHub collapses its diff in pull requests (review the Markdown in `content/` instead), and keeps every text file at LF line endings on every OS, so a Windows checkout doesn't make `--check` report a stale file.
 
-**Deployment** (GitHub Pages, source: *GitHub Actions*):
+**Deployment** (GitHub Pages). Every push to `master` is currently published twice, with the same files:
 
-- `.github/workflows/pages.yml` runs the build and deploys the repository root on every push to `master` (or `main`).
+- `.github/workflows/pages.yml` ("Deploy to GitHub Pages") runs the build and deploys the repository root on every push to `master` (or `main`).
+- GitHub's built-in "pages build and deployment" run, which is not a file in this repository, publishes the branch as committed, **without running the build**. GitHub starts it while *Settings → Pages → Source* is *Deploy from a branch*. Switching that setting to *GitHub Actions* leaves only the workflow above, which refuses to publish malformed content. Until then, a stale committed `content.js` can reach the site, so always commit the rebuilt file.
 - `.github/workflows/check.yml` runs `node scripts/build.mjs --check`, the tooling self-test (`scripts/test-tooling.mjs`) and the render smoke test (`scripts/smoke.mjs`, Playwright pinned to one version) on every push and pull request. Neither job gates the deployment.
 - `.nojekyll` stops GitHub Pages from running Jekyll over the files.
 
