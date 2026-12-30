@@ -4,6 +4,8 @@
   https://www.securityweek.com/coinbase-pays-250k-market-nuking-security-flaw/ ($250,000, largest Coinbase bounty; not maliciously exploited)
   https://www.theblock.co/news/ecosystems/2022-02-19-coinbase-rewards-researcher-250000-for-discovering-market-nuking-bug-134818 (Tree of Alpha)
   https://www.bloomberg.com/news/articles/2022-02-11/coinbase-halts-a-trading-feature-after-vulnerability-warning
+  CWE entry:
+  https://cwe.mitre.org/data/definitions/863.html
 -->
 # CWE-863
 order: 17

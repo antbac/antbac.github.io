@@ -4,6 +4,8 @@ Sources for the incident in Impact (CVE-2010-5139, Bitcoin value overflow, block
 - https://bitcointalk.org/index.php?topic=823 (the original forum thread and the patch diff: per-output and total checks against 21,000,000 BTC)
 - https://decrypt.co/39750/184-billion-bitcoin-anonymous-creator (184 billion BTC, two ~92 billion outputs, fixed within hours, chain reorganised)
 - https://www.blockchain.com/btc/block/74638 (the block, 15 August 2010)
+CWE entry:
+- https://cwe.mitre.org/data/definitions/20.html
 -->
 # CWE-20
 order: 18

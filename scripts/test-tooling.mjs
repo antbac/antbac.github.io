@@ -165,12 +165,22 @@ for (const [name, rel, edit, expected] of BROKEN) {
 // Stray files in the content tree.
 for (const [name, rel, expected] of [
   ["example file for an unknown language", `${L}/ruby.md`, "unexpected file; examples are named after a language"],
+  ["file directly in content/", "content/notes.md", "unexpected file or folder; content/ holds only"],
   ["file directly in content/lessons", "content/lessons/notes.md", "unexpected file (each lesson is a folder"],
 ]) {
   fs.writeFileSync(tmp(rel), "# CWE-89\n");
   const r = run("build.mjs");
   fs.rmSync(tmp(rel));
   check(`build fails on: ${name}`, r.code === 1 && r.out.includes(expected), r.out);
+}
+
+// Hidden files that an operating system or editor leaves behind are not content.
+{
+  const hidden = ["content/.DS_Store", "content/languages/.DS_Store", "content/lessons/.DS_Store", `${L}/.lesson.md.swp`];
+  for (const rel of hidden) fs.writeFileSync(tmp(rel), "\0");
+  const r = run("build.mjs", "--check");
+  for (const rel of hidden) fs.rmSync(tmp(rel));
+  check("build ignores hidden files such as .DS_Store", r.code === 0, r.out);
 }
 
 // Problems that take more than one edit, or a new, renamed or deleted file. Each case maps paths to
@@ -210,6 +220,7 @@ const WARNINGS = [
   ["language without a highlighter keyword list", { "content/languages/rust.md": "---\nid: rust\nname: Rust\n---\n" }, "rust: no keyword list in assets/js/highlight.js"],
   ["lesson without a Sources comment", { [`${L}/lesson.md`]: (t) => t.replace(/^<!--[\s\S]*?-->\n/, "") }, `no "<!-- Sources: ... -->" comment at the top`],
   ["Sources comment without a URL", { [`${L}/lesson.md`]: (t) => t.replace(/^(<!--[\s\S]*?-->)/, (c) => c.replace(/https?:\/\//g, "")) }, "the Sources comment lists no http(s) URL"],
+  ["Sources comment without the lesson's own CWE entry", { [`${L}/lesson.md`]: sub("definitions/89.html", "definitions/943.html") }, "the Sources comment doesn't list the lesson's own CWE entry"],
   ["index.html description missing a language", { "index.html": sub(" and Go.", ".") }, "index.html meta description does not mention Go"],
 ];
 

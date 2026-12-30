@@ -20,7 +20,7 @@ content/
     python.md, javascript.md, …     the code example for each language, named after its language id
 ```
 
-Every lesson file has the same `# CWE-<id>` heading as its folder (as its first line, or right after a leading `<!-- ... -->` comment), so searching for `# CWE-89` finds all of them. The folder's slug is free text for humans (usually the lesson's `short` title); only the `cwe-<id>` prefix is used. Lesson order on the site comes from `order` in `lesson.md`, not from folder names.
+Every lesson file has the same `# CWE-<id>` heading as its folder (as its first line, or right after a leading `<!-- ... -->` comment), so searching for `# CWE-89` finds all of them. The folder's slug is free text for humans (usually the lesson's `short` title); only the `cwe-<id>` prefix is used. Lesson order on the site comes from `order` in `lesson.md`, not from folder names. The build rejects any other file or folder in `content/`, except hidden ones such as `.DS_Store`, which it ignores.
 
 ## Workflow
 
@@ -185,7 +185,7 @@ playground: sqli
 Q: ...
 ```
 
-Start `lesson.md` with a `<!-- Sources: ... -->` comment that lists where the lesson's facts come from: the CWE entry, and a URL (or a precise reference such as a library version and file) for every incident, CVE and technical claim, so whoever edits the lesson next can re-check them. When the comment is mainly about the incident in *Impact*, it may open with `Sources for the incident in Impact (<incident>):` instead. The site never shows it. Every lesson has one; the build warns about a `lesson.md` that doesn't start with such a comment, or whose comment lists no `http(s)` URL.
+Start `lesson.md` with a `<!-- Sources: ... -->` comment that lists where the lesson's facts come from: the CWE entry, and a URL (or a precise reference such as a library version and file) for every incident, CVE and technical claim, so whoever edits the lesson next can re-check them. When the comment is mainly about the incident in *Impact*, it may open with `Sources for the incident in Impact (<incident>):` instead. The site never shows it. Every lesson has one; the build warns about a `lesson.md` that doesn't start with such a comment, or whose comment doesn't list the lesson's own CWE entry (`https://cwe.mitre.org/data/definitions/<id>.html`).
 
 Metadata lines directly under the heading:
 

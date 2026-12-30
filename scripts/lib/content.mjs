@@ -15,7 +15,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
-  ROOT, LANGUAGES, CATEGORIES, LESSONS, readMarkdown, playgroundIds, highlighterLanguages, inlineRenderer,
+  ROOT, CONTENT, LANGUAGES, CATEGORIES, LESSONS, readMarkdown, playgroundIds, highlighterLanguages, inlineRenderer,
   CWE_META, CWE_SECTIONS, EXAMPLE_META, EXAMPLE_SECTIONS, APPLICABILITY, LANGUAGE_META, FENCE_ALIASES,
   TAB_INDENTED,
 } from "./project.mjs";
@@ -82,6 +82,10 @@ function checkComments(file) {
   if (open) err(file, `HTML comment is never closed with "-->": ${open[0].trim().slice(0, 60)}`);
 }
 const read = (file) => { checkWhitespace(file); checkLeftovers(file); checkComments(file); return readMarkdown(file); };
+
+// The entries of a content folder, sorted. Hidden files are skipped: they are never lessons, and the
+// operating system or an editor creates them (.DS_Store, .lesson.md.swp) without anyone noticing.
+const list = (dir) => fs.readdirSync(dir).filter((name) => !name.startsWith(".")).sort();
 
 // Names defined in the front-end, read from the JS so they never drift out of sync.
 // If the pattern stops matching, the check is skipped (warning) rather than failing the build.
@@ -335,13 +339,15 @@ function parseOne(file, id) {
 }
 
 // Every lesson.md opens with a "<!-- Sources: ... -->" comment (or "Sources for the incident in
-// Impact (...)") listing at least one URL that backs its claims, so a later editor can re-check them.
+// Impact (...)") listing the lesson's own CWE entry and the URLs that back its claims, so a later
+// editor can re-check them.
 // The site never shows it (comments are stripped), so a missing one is a warning, not an error.
 function checkSources(file, id) {
   const raw = fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n");
   const m = raw.match(/^<!--\s*(Sources\b[\s\S]*?)-->/);
   if (!m) warn(`${path.relative(ROOT, file)}: no "<!-- Sources: ... -->" comment at the top; list where the CWE-${id} lesson's facts and incident come from (see CONTRIBUTING.md, "Add a new weakness")`);
   else if (!/https?:\/\//.test(m[1])) warn(`${path.relative(ROOT, file)}: the Sources comment lists no http(s) URL`);
+  else if (!m[1].includes(`https://cwe.mitre.org/data/definitions/${id}.html`)) warn(`${path.relative(ROOT, file)}: the Sources comment doesn't list the lesson's own CWE entry, https://cwe.mitre.org/data/definitions/${id}.html`);
 }
 
 function buildCwe(s, file) {
@@ -420,11 +426,18 @@ export function loadContent({ verbose = false } = {}) {
   renderInline = inlineRenderer();
   if (!renderInline) warn("could not read inline() from assets/js/app.js; skipping the check that lesson text renders cleanly");
 
+  // Anything else directly in content/ (say, a lesson folder created one level too high) would
+  // otherwise be ignored without a word.
+  const known = [LANGUAGES, CATEGORIES, LESSONS].map((p) => path.basename(p));
+  for (const entry of list(CONTENT)) {
+    if (!known.includes(entry)) err(path.join(CONTENT, entry), `unexpected file or folder; content/ holds only ${known.join(", ")}`);
+  }
+
   // ---------- Languages ----------
   // content/languages/<id>.md holds only the front matter for one language.
   const langDir = LANGUAGES;
   const languages = [];
-  for (const entry of fs.readdirSync(langDir).sort()) {
+  for (const entry of list(langDir)) {
     const file = path.join(langDir, entry);
     if (!entry.endsWith(".md")) { err(file, "unexpected file (expected <language id>.md)"); continue; }
     const { meta, body } = parseFrontMatter(read(file), file);
@@ -493,7 +506,7 @@ export function loadContent({ verbose = false } = {}) {
   const lessonsDir = LESSONS;
   const cwes = [];
   const folderOf = new Map();
-  for (const dirName of fs.readdirSync(lessonsDir).sort()) {
+  for (const dirName of list(lessonsDir)) {
     const dir = path.join(lessonsDir, dirName);
     if (!fs.statSync(dir).isDirectory()) { err(dir, "unexpected file (each lesson is a folder named cwe-<id>-<slug>)"); continue; }
     const m = dirName.match(/^cwe-(\d+)(-[a-z0-9]+)*$/);
@@ -507,7 +520,7 @@ export function loadContent({ verbose = false } = {}) {
     if (!s) continue;
     checkSources(lessonFile, id);
     cwes.push(buildCwe(s, lessonFile));
-    for (const entry of fs.readdirSync(dir).sort()) {
+    for (const entry of list(dir)) {
       if (entry === "lesson.md") continue;
       const file = path.join(dir, entry);
       const lang = entry.endsWith(".md") && langById.get(entry.slice(0, -3));

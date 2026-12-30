@@ -5,6 +5,8 @@
   https://securityaffairs.com/40665/cyber-crime/patreon-crowdfunding-hacked.html (Werkzeug debugger, remote code execution)
   https://news.sophos.com/en-us/2015/10/02/patreon-hacked-all-it-takes-is-one-mistake/ (Jack Conte: publicly accessible debug version; non-production servers moved behind a firewall)
   https://haveibeenpwned.com/breach/Patreon (added 2 Oct 2015; full database copy, bcrypt passwords)
+  CWE entry:
+  https://cwe.mitre.org/data/definitions/284.html
 -->
 # CWE-284
 order: 19

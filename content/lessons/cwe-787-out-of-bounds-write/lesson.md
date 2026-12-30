@@ -8,6 +8,8 @@
   https://projectzero.google/2014/08/the-poisoned-nul-byte-2014-edition.html
   https://nvd.nist.gov/vuln/detail/CVE-2014-5119
   https://seclists.org/oss-sec/2014/q3/448
+  CWE entry:
+  https://cwe.mitre.org/data/definitions/787.html
 -->
 # CWE-787
 order: 5

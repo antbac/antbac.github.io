@@ -4,6 +4,8 @@
   https://www.theregister.com/2008/09/30/web_bug_bites_sites/ (ING Direct the most serious; fixed after a private report)
   https://darkreading.com/cyber-risk/csrf-flaws-found-on-major-websites (paper title, YouTube and MetaFilter fixed)
   Note: the often-retold 2007 "Gmail filter CSRF stole davidairey.com" story is left out on purpose; Google disputed that a Gmail bug was involved.
+  CWE entry:
+  https://cwe.mitre.org/data/definitions/352.html
 -->
 # CWE-352
 order: 3

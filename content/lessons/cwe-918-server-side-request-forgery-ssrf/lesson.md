@@ -7,6 +7,8 @@
   https://www.justice.gov/usao-wdwa/pr/former-seattle-tech-worker-convicted-wire-fraud-and-computer-intrusions (June 2022 conviction)
   https://www.cnbc.com/2022/06/18/former-amazon-employee-convicted-in-capital-one-hack.html (former AWS engineer; seven federal counts)
   https://aws.amazon.com/blogs/security/defense-in-depth-open-firewalls-reverse-proxies-ssrf-vulnerabilities-ec2-instance-metadata-service/ (IMDSv2: PUT-started session token, refuses requests with X-Forwarded-For)
+  CWE entry:
+  https://cwe.mitre.org/data/definitions/918.html
 -->
 # CWE-918
 order: 22

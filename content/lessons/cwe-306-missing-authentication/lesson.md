@@ -4,6 +4,8 @@
   https://www.engadget.com/2018-02-20-tesla-cryptojacking-report.html (console not password-protected, AWS credentials, cryptocurrency mining)
   https://www.techtarget.com/searchsecurity/news/252435506/Cryptojacking-attacks-hit-enterprises-cloud-servers (S3 bucket with vehicle telemetry; hundreds of open Kubernetes consoles)
   https://www.scworld.com/news/teslas-aws-servers-hijacked-by-cryptominers (CloudFlare-hidden mining pool, low CPU use)
+  CWE entry:
+  https://cwe.mitre.org/data/definitions/306.html
 -->
 # CWE-306
 order: 21

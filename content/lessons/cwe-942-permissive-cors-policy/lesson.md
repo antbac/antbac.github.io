@@ -1,5 +1,6 @@
 <!--
   Sources:
+  https://cwe.mitre.org/data/definitions/942.html
   https://portswigger.net/research/exploiting-cors-misconfigurations-for-bitcoins-and-bounties (James Kettle, AppSec USA 2016: bitcoin exchange reflecting any origin with credentials and leaking the user's API key, patched about 20 minutes after the report; a second exchange trusting any origin that started with its own domain; "null" origin via sandboxed iframes; Vary: Origin)
   https://portswigger.net/web-security/cors (origin reflection, null origin, trusted subdomains with XSS, trusted http:// origins)
   https://cheatsheetseries.owasp.org/cheatsheets/CORS_Security_Cheat_Sheet.html (exact allowlists, don't trust all subdomains)

@@ -4,6 +4,8 @@ Sources for the incident in Impact (CVE-2018-9206, jQuery File Upload):
 - https://www.theregister.com/2018/10/22/jquery_file_flaw
 - https://www.darkreading.com/application-security/apache-access-vulnerability-could-affect-thousands-of-applications
 - https://www.sonicwall.com/blog/jquery-plugin-vulnerability-actively-exploited-for-few-years (fixed in 9.22.1)
+CWE entry:
+- https://cwe.mitre.org/data/definitions/434.html
 -->
 # CWE-434
 order: 12

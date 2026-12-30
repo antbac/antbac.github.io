@@ -5,6 +5,8 @@
   https://isc.sans.edu/diary/27908 (/icons/.%2e/%2e%2e/... payload)
   https://www.rapid7.com/blog/post/2021/10/06/apache-http-server-cve-2021-41773-exploited-in-the-wild/
   https://www.cisa.gov/known-exploited-vulnerabilities-catalog (both CVEs listed, added 2021-11-03)
+  CWE entry:
+  https://cwe.mitre.org/data/definitions/22.html
 -->
 # CWE-22
 order: 6

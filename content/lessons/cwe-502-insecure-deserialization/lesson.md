@@ -6,6 +6,8 @@ Sources for the incident in Impact (Apache Commons Collections gadget chain, 201
 - https://github.com/frohoff/ysoserial (the payload generator released with the January 2015 talk)
 Source for the ViewState figure in Prevention:
 - Microsoft Threat Intelligence, February 2025: "Code injection attacks using publicly disclosed ASP.NET machine keys" (over 3,000 publicly disclosed keys)
+CWE entry:
+- https://cwe.mitre.org/data/definitions/502.html
 -->
 # CWE-502
 order: 15

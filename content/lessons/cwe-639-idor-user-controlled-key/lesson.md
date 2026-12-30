@@ -5,6 +5,8 @@
   https://www.sec.gov/news/press-release/2021-102 (June 2021 settlement, $487,616 penalty; security staff had found the flaw months earlier and not fixed it)
   OWASP API Security Top 10 2023, API1 Broken Object Level Authorization:
   https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/
+  CWE entry:
+  https://cwe.mitre.org/data/definitions/639.html
 -->
 # CWE-639
 order: 24

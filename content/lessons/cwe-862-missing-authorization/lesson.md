@@ -5,6 +5,8 @@
   https://www.securitymagazine.com/articles/95146-pelotons-api-exposes-riders-private-data
   https://owasp.org/API-Security/editions/2023/en/0xa5-broken-function-level-authorization/
   https://www.bankinfosecurity.com/peloton-api-flaws-exposed-users-data-prior-to-recent-patch-a-16534
+  CWE entry:
+  https://cwe.mitre.org/data/definitions/862.html
 -->
 # CWE-862
 order: 4

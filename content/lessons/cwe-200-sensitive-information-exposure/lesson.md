@@ -4,6 +4,8 @@ Sources for the incident in Impact (Patreon, 2015):
 - https://techcrunch.com/2015/10/05/patreon-hacked-gigabytes-of-data-and-code-leaked (data and source code dumped online)
 - https://www.scworld.com/news/patreons-hack-exposes-data-on-2-3-million-users (2.3 million users)
 - https://labs.detectify.com/writeups/how-patreon-got-hacked-publicly-exposed-werkzeug-debugger/ (Werkzeug debugger reachable, visible on Shodan for weeks; Detectify's assessment of the attack path)
+CWE entry:
+- https://cwe.mitre.org/data/definitions/200.html
 -->
 # CWE-200
 order: 20

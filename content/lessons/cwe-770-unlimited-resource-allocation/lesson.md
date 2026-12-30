@@ -4,6 +4,8 @@ Sources for the incident in Impact (Facebook contact importer scraping, 533 mill
 - https://www.axios.com/2021/04/03/facebook-data-533-million-leak (533 million users, phone numbers; issue "found and fixed" in August 2019)
 - https://www.dataprotection.ie/en/news-media/press-releases/data-protection-commission-announces-decision-in-facebook-data-scraping-inquiry (EUR 265 million fine, GDPR Article 25, November 2022)
 - https://techcrunch.com/2022/11/28/facebook-gdpr-penalty
+CWE entry:
+- https://cwe.mitre.org/data/definitions/770.html
 -->
 # CWE-770
 order: 25
