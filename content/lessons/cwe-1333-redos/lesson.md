@@ -3,10 +3,10 @@
   https://cwe.mitre.org/data/definitions/1333.html (CWE-1333 Inefficient Regular Expression Complexity)
   https://owasp.org/www-community/attacks/Regular_expression_Denial_of_Service_-_ReDoS (evil regex patterns: (a+)+, ([a-zA-Z]+)*, (a|aa)+, (.*a){x})
   https://blog.cloudflare.com/details-of-the-cloudflare-outage-on-july-2-2019/ (WAF rule containing .*(?:.*=.*), CPU exhausted worldwide, about 27 minutes of 502s)
-  https://stackstatus.tumblr.com/post/147710624694/outage-postmortem-july-20-2016 (Stack Overflow, 34 minutes: ^[\s\u200c]+|[\s\u200c]+$ on a post with ~20,000 whitespace characters; the home page was the load balancer's health check)
+  https://stackstatus.tumblr.com/post/147710624694/outage-postmortem-july-20-2016 (Stack Overflow, 34 minutes: ^[\s\u200c]+|[\s\u200c]+$ on a post with ~20,000 whitespace characters; the home page was the load balancer's health check; 10 minutes to find the cause, 14 to write the fix, 10 to roll it out; the regex was replaced with a substring function)
   https://github.com/advisories/GHSA-27v5-c462-wpq7 (CVE-2026-4923, path-to-regexp >= 8.0.0 < 8.4.0, multiple wildcards plus a parameter, e.g. /*foo-*bar-:baz; fixed in 8.4.0)
   https://github.com/advisories/GHSA-9wv6-86v2-598j (CVE-2024-45296, path-to-regexp backtracking in routes with two parameters in one segment, e.g. /:a-:b, used by Express)
-  Other 2026 CWE-1333 advisories seen while researching: picomatch extglobs (CVE-2026-33671), @hapi/content header parsing (CVE-2026-35213), defnull/multipart (CVE-2026-28356), ua-parser-js (CVE-2026-48125)
+  Other 2026 CWE-1333 advisories seen while researching (not mentioned in the text): picomatch extglobs (CVE-2026-33671), @hapi/content header parsing (CVE-2026-35213), defnull/multipart (CVE-2026-28356), ua-parser-js (CVE-2026-48125)
   https://learn.microsoft.com/dotnet/standard/base-types/regular-expression-options#nonbacktracking-mode (.NET 7+ RegexOptions.NonBacktracking)
   https://learn.microsoft.com/dotnet/standard/base-types/best-practices-regex#use-time-out-values (match timeouts)
   https://github.com/google/re2/wiki/WhyRE2 (linear-time guarantee; no backreferences or lookaround)
@@ -15,6 +15,7 @@
   https://docs.python.org/3/library/re.html (atomic groups and possessive quantifiers since Python 3.11)
   https://v8.dev/blog/non-backtracking-regexp (V8's experimental linear-time engine, --enable-experimental-regexp-engine and the /l flag)
   J. Davis et al., "The impact of regular expression denial of service (ReDoS) in practice", ESEC/FSE 2018 (super-linear regexes in thousands of npm and PyPI modules)
+  Timings in Summary (Dec 2026, CPython 3.13, ^([a-zA-Z0-9]+\s?)*$ on n letters plus !): 20 letters 0.05 s, 22 0.19 s, 24 0.76 s, 25 1.5 s; 30, 40 and 50 letters are extrapolated by doubling per letter (about 50 s, 14 hours, 1.6 years).
   Timings in the examples were measured on CPython 3, Node 22, OpenJDK 21, Go 1.x + regexp2 1.12 and libstdc++ std::regex; Java 21 defuses the classic (a+)+ shape but not the quadratic trim.
 -->
 # CWE-1333
@@ -24,57 +25,66 @@ short: ReDoS (Regex Denial of Service)
 category: Info & Resources
 
 ## Summary
-Most regex engines in everyday use (Python's `re`, JavaScript, Java, .NET, PCRE, C++ `std::regex`) are **backtracking** engines. They try one way of matching. When that fails, they back up and try the next way, and they keep going until one works or every way has been tried. For most patterns that is fast. For some patterns, the number of ways to split the input grows *exponentially* or *polynomially* with its length. On input that almost matches but fails at the very end, the engine tries every one of those ways. That is **ReDoS**: a short string that keeps one CPU core busy for seconds, minutes or years.
+Here is a regex that checks a display name, letters and digits with an optional space after each word: `^([a-zA-Z0-9]+\s?)*$`. It passes code review. It passes every test. Now someone enters 40 letters and an exclamation mark, and the server is busy for about 14 hours. That is **ReDoS**, regular expression denial of service: a short text that sends the regex engine on an endless errand.
 
-The classic shape is a **quantifier inside a quantifier where both can match the same characters**: `(a+)+`, `([a-zA-Z0-9]+\s?)*`, `(\w+[.-]?)+@`. Take `^([a-z0-9]+-?)*$` and the input `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!`. The 30 letters can be cut into groups in 2^29 ways (`aaa|a|aa…`, because the `-` is optional), the `!` makes every cut fail, and the engine tries them all. Each extra `a` roughly doubles the time: with Python's `re`, 20 letters took under a tenth of a second and 30 take about a minute. (Some engines special-case particular shapes; recent Java versions, for example, finish this one instantly. No backtracking engine defuses them all, so don't rely on it.) **Alternatives that overlap** inside a quantifier (`(a|a?)+`, `(\d|\d\d)+`) are exponential in the same way. **Several `.*` in a row** (`.*.*=.*`) are polynomial instead: not exponential, but quadratic or cubic, so a 50 KB input is plenty.
+To see why, picture a very diligent assistant who has to divide 30 guests into groups, in a row, so that everyone gets a seat. The last guest, `!`, isn't on the list and can't sit anywhere. You would spot that at once. The assistant doesn't. They try one big group: no luck, `!` is still standing. Then 29 and 1. Then 28 and 2, then 28 and 1 and 1, and so on through every possible division, checking each time whether `!` has a seat *now*.
 
-There are two ways in. Either the *developer* wrote a vulnerable pattern and the attacker only supplies the text, as in validators, parsers, routers and sanitizers. Or the attacker supplies the *pattern* itself: a search box passed to `new RegExp(q)`, or a MongoDB `$regex` filter built from a query parameter. Then they don't even need a clever input; they send something like `(.*.*)*!`.
+Most regex engines work like this assistant: Python's `re`, JavaScript, Java, .NET, PCRE and C++'s `std::regex`. They are called **backtracking** engines. When one way of matching fails, they back up and try the next, and they only give up after trying them all. In the pattern above, `+` can take any number of letters, `*` can repeat the group any number of times, and the space in between is optional. So 30 letters can be divided in 2^29 ways, about 537 million.
 
-Walk-through: a sign-up form checks display names with `^([a-zA-Z0-9]+\s?)*$`. An attacker submits 40 letters followed by `!`. The worker thread handling the request spins at 100% CPU for hours (with Python's `re`, each extra letter doubles the roughly one minute that 30 letters take). Ten such requests occupy ten workers, and the site stops answering everyone else. There is no exploit code and no special traffic volume: a few hundred bytes per minute are enough.
+Every extra letter doubles the work. With Python's `re` on an ordinary machine, 20 letters plus `!` took a twentieth of a second and 25 took a second and a half. Keep doubling and you get about a minute for 30 letters, 14 hours for 40 and a year and a half for 50. Without the `!` it's instant, because the first attempt succeeds and the engine stops. That's why your tests never notice: ReDoS needs text that *almost* matches.
+
+**Three shapes to look out for.** First, a repeat inside a repeat, where both can match the same characters: `(a+)+` or `(\w+\s?)*`. Second, overlapping alternatives inside a repeat: `(\d|\d\d)+`. Both are *exponential*, like the example. Third, several "match anything" parts in a row: `.*.*=.*`. That one is only *polynomial*, so it needs a longer text, but a few tens of thousands of characters will do. (Some engines recognise a few of these shapes and finish early. None recognises them all.)
+
+There is also a shortcut for the attacker. If your code turns user input *into* a regex, such as `new RegExp(q)` in a search box or a MongoDB `$regex` filter built from a query parameter, they don't need to find a bad pattern in your code. They bring their own, for example `(.*.*)*!`.
 
 ## Impact
-Denial of service, usually from a single machine and very little traffic. Node.js is hit hardest, because its one event-loop thread stops serving *every* request while a regex runs. Thread-pool servers (Java, .NET, Python with workers) lose a thread or worker per request, and a handful of requests take the whole pool. Regexes run in places people don't think of as "input handling": web application firewalls, log processors, routers and header parsers. Those are exactly the places that see all traffic.
+The result is denial of service without the usual botnet: one laptop and a few hundred bytes will do. In Node.js, a single request is enough, because the one thread that serves *everybody* is busy counting groups. In servers with a pool of threads or workers (Java, .NET, most Python setups), each bad request takes one worker out, so ten workers need ten requests. The slow pattern is often somewhere nobody thinks of as handling input: a router, a header parser, a log processor or a firewall rule.
 
-Two well-known outages came from regexes the companies wrote themselves. In July 2016 Stack Overflow was down for 34 minutes because a post contained about 20,000 consecutive whitespace characters, and the code trimming it used `^[\s\u200c]+|[\s\u200c]+$` (`\u200c` is the invisible zero-width non-joiner). That trim is quadratic: for each of the 20,000 starting positions, the second alternative scanned the whole run of spaces, then failed at the non-space character after it. The post was on the home page, which the load balancer used as a health check, so servers were taken out of rotation. In July 2019 a new Cloudflare WAF rule containing `.*(?:.*=.*)` exhausted CPU on servers worldwide and returned 502 errors for about 27 minutes. Libraries keep shipping them too: path-to-regexp, the route matcher behind Express, had ReDoS advisories in 2024 (CVE-2024-45296) and again in 2026 (CVE-2026-4923, routes with several wildcards such as `/*foo-*bar-:baz`, fixed in 8.4.0). In 2026 alone, CWE-1333 advisories were published for picomatch, @hapi/content, multipart and ua-parser-js.
+Nobody even has to attack you. On 20 July 2016, Stack Overflow went down for 34 minutes because of the **space bar**. A post contained about 20,000 whitespace characters in a row, and the site trimmed text with `^[\s\u200c]+|[\s\u200c]+$`. (`\u200c` is an invisible character.) The second half asks "does the text end after these spaces?" Starting from the first space, the engine walked 20,000 steps, met a non-space and failed. Then it started from the second space and walked 19,999. Then the third. That adds up to about 200 million steps. The post was listed on the home page, and the load balancer used the home page to check whether servers were healthy. So it took them out of service. Finding the cause took 10 minutes, writing the fix 14 and rolling it out 10. The fix was to replace the regex with a plain substring function.
+
+Three years later it was Cloudflare's turn. On 2 July 2019, a new rule for its web application firewall contained `.*(?:.*=.*)`, and processors across its worldwide network hit 100%. For about 27 minutes, visitors to sites behind Cloudflare got error pages, courtesy of the thing meant to keep those sites safe. Libraries have the same problem: path-to-regexp, the route matcher behind Express, had ReDoS advisories in 2024 (CVE-2024-45296) and again in 2026 (CVE-2026-4923).
 
 ## Prevention
-- Never build a regex from user input. Do a plain substring search (`includes`, `contains`, `in`) instead. If you really need a pattern, escape the input first (`re.escape`, `Pattern.quote`, `Regex.Escape`, `RegExp.escape` in Node 24+ and current browsers).
-- Write unambiguous patterns: each character should be matchable in only one way. Replace `(\w+\s?)*` with `\w+(?:\s\w+)*`, where every repetition has to start with a separator. Avoid nested quantifiers, overlapping alternatives and several `.*` next to each other. Prefer negated classes (`[^=]*=`) to `.*=`.
-- Bound the input length *before* the regex runs. Against polynomial patterns this is an effective cap: a quadratic trim that stalls on 20,000 spaces is harmless on a 200-character field. It does **not** fix an exponential pattern, where 30 characters already take about a minute, so a limit only helps if it is very small. Fix the pattern too.
-- Use a linear-time engine where you can: Go's standard `regexp`, RE2 (`google-re2` for Python, `re2` for Node, RE2/J for Java, RE2 for C++), Rust's `regex`, or .NET 7+'s `RegexOptions.NonBacktracking`. They give up backreferences and lookaround in exchange for a guaranteed running time.
-- Where you must keep a backtracking engine, set a match timeout (.NET `matchTimeout`, Go `regexp2`'s `MatchTimeout`) and use atomic groups (`(?>…)`, in Java, .NET, PCRE and Python 3.11+) or possessive quantifiers (`*+`, `++`, in Java, PCRE and Python 3.11+, but not .NET) to stop the engine from backtracking into a group.
-- Don't hand-write regexes for things that have parsers: use a URL parser, an email library or the framework's header parser. For trimming whitespace, use `strip()`/`trim()`.
-- Test patterns with a ReDoS checker (for example the recheck tool or a linter rule such as `eslint-plugin-regexp`'s `no-super-linear-backtracking`) and keep regex-heavy dependencies (routers, user-agent parsers, sanitizers) up to date.
+- **Never build a regex from user input.** A plain substring search (`includes`, `contains`, `in`) is usually what the feature needed anyway. If you really need a pattern, escape the input first (`re.escape`, `Pattern.quote`, `Regex.Escape`, or `RegExp.escape` in Node 24+ and current browsers).
+- **Leave only one way to match.** Replace `(\w+\s?)*` with `\w+(?:\s\w+)*`, where each repeat must start with a separator, so there is nothing to regroup. Avoid repeats inside repeats, overlapping alternatives and several `.*` in a row. Prefer `[^=]*=` to `.*=`.
+- **Use a linear-time engine where you can**: Go's standard `regexp`, RE2 (`google-re2` for Python, `re2` for Node, RE2/J for Java, RE2 for C++), Rust's `regex`, or `RegexOptions.NonBacktracking` in .NET 7+. They give up backreferences and lookaround and guarantee the running time in return.
+- **Limit the input length before the regex runs.** This works well against polynomial patterns: a trim that stalls on 20,000 spaces is harmless on 200. It does *not* rescue an exponential pattern, where 30 characters already take about a minute. Fix the pattern too.
+- If you must keep a backtracking engine, set a match timeout (`matchTimeout` in .NET, `MatchTimeout` in Go's `regexp2`). You can also forbid backing up into a group, with atomic groups (`(?>…)` in Java, .NET, PCRE and Python 3.11+) or possessive quantifiers (`*+` and `++` in the same engines except .NET).
+- Don't write a regex for something that already has a parser: URLs, email addresses, HTTP headers. For trimming, use `strip()` or `trim()`.
+- Test patterns with text that *almost* matches, and let a tool help: the recheck checker, or the `no-super-linear-backtracking` rule in `eslint-plugin-regexp`. Keep regex-heavy dependencies such as routers and user-agent parsers up to date.
 
 ## Quiz
-Q: Why does `^([a-z0-9]+-?)*$` become extremely slow on `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!` but stay fast on `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`?
-- [ ] The `!` character is a special token that disables the regex optimizer
-- [x] Without the `!` the first attempt matches and the engine stops. With it every attempt fails at the end, so the engine tries every way of splitting the letters between the inner `+` and the outer `*`, and there are about 2^29 of them
-- [ ] Regex engines scan the input backwards when it ends in punctuation
-> A backtracking engine stops at the first success. ReDoS needs input that *almost* matches: a long ambiguous run followed by something that makes the overall match fail, which forces it to explore every combination.
+Q: `^([a-z0-9]+-?)*$` is instant on 30 letters `a`, but takes about a minute in Python on the same 30 letters followed by `!`. Why?
+- [ ] The `!` is a special character that needs escaping
+- [x] With `!` no attempt can succeed, so the engine tries every way of dividing the letters into groups
+- [ ] 31 characters is just over the engine's fast-path limit
+- [ ] The engine has to compile the pattern again for unexpected characters
+> A backtracking engine stops at the first success, and without the `!` the very first attempt succeeds. With it, all 2^29 divisions fail, and the engine checks each one. The `!` has no special meaning in the text being tested, any character outside the pattern would do the same, and there is no magic length: 25 letters are slow too, just less so. When you test a pattern, include text that fails at the very end.
 
-Q: Which rewrite of `^(\w+\s?)*$` (words separated by optional whitespace) removes the catastrophic backtracking?
+Q: You need to fix `^(\w+\s?)*$` (words separated by a space). Which version removes the catastrophic backtracking?
 - [ ] `^(\w+\s?)+$`
-- [ ] `^(\w*\s?)*$`
+- [ ] `^(\w+?\s?)*?$`
+- [ ] `^(\w{1,40}\s?)*$`
 - [x] `^\w+(?:\s\w+)*$`
-- [ ] `^((\w+)\s?)*$`
-> In the original, a run of letters can be split between repetitions in many ways because the `\s?` is optional. In `\w+(?:\s\w+)*` each repetition must begin with exactly one whitespace character, so there is only one way to match any given input. The other options keep the nested, overlapping quantifier.
+> In the correct version every repeat must start with a whitespace character, so a run of letters can't be divided at all. Swapping `*` for `+` still leaves a repeat inside a repeat. Lazy quantifiers try the same divisions in a different order, and when nothing matches, order doesn't help. `{1,40}` limits each *group*, not the number of ways to make groups. (We timed all four on 22 letters plus `!`: the three wrong ones took a fifth of a second each, the right one about a millionth.)
 
-Q: A Node.js API does `items.filter(i => new RegExp(req.query.q, "i").test(i.name))`. What is the best fix?
-- [ ] Wrap the call in `try`/`catch` so invalid patterns don't crash the server
-- [ ] Run it in a `setTimeout` so it doesn't block the request
-- [x] Don't treat user input as a pattern: use `i.name.toLowerCase().includes(q.toLowerCase())`, or escape `q` first, and cap its length
-> `try`/`catch` catches syntax errors, not slow patterns, and `setTimeout` only delays the work: the regex still runs on the single event-loop thread and blocks everything. An attacker who controls the pattern can send `(.*.*)*!` and freeze the process. A plain substring search has no backtracking at all.
+Q: A Node.js API runs `items.filter(i => new RegExp(req.query.q, "i").test(i.name))`. What is the best fix?
+- [x] Compare plain text with `i.name.toLowerCase().includes(q.toLowerCase())`, and limit the length of `q`
+- [ ] Wrap it in `try`/`catch`, so bad patterns can't crash the server
+- [ ] Limit `q` to 20 characters and keep the regex
+- [ ] Make the handler `async`, so other requests can continue meanwhile
+> `(.*.*)*!` is a perfectly valid pattern, so `catch` never gets anything to catch, and it's 8 characters long, so it fits any limit you'd be willing to set. `async` doesn't move work to another thread: the regex still occupies the only one, and everyone waits. With `includes`, the input is only ever text, and there is nothing to backtrack.
 
-Q: Stack Overflow's 2016 outage came from trimming with `^[\s\u200c]+|[\s\u200c]+$`. There is no nested quantifier. Why was it slow on a post with 20,000 spaces followed by a non-space character?
-- [ ] `\u200c` makes the engine switch to a slow Unicode mode
-- [x] It is quadratic: at each of the 20,000 start positions the `[\s\u200c]+$` alternative scans the rest of the run of spaces, then fails because it isn't at the end
-- [ ] The `|` makes every regex exponential
-> Not every ReDoS is exponential. About 20,000 × 20,000 / 2 = 200 million steps is enough to stall a page. A simple loop over the characters from each end (or the language's `trim`/`strip`) does the same job in linear time.
+Q: Stack Overflow's trim regex `^[\s\u200c]+|[\s\u200c]+$` has no repeat inside a repeat. Why did 20,000 spaces in the middle of a post bring it down?
+- [ ] The `|` makes the engine run both halves at once, which doubles the time per character
+- [ ] `\u200c` switches the engine to a slow Unicode mode
+- [x] From each space, the engine scanned the rest of the run, found that the text didn't end there, and started again from the next space
+- [ ] 20,000 characters is simply too much text for a regex
+> 20,000 + 19,999 + 19,998 and so on is about 200 million steps. That is quadratic, not exponential, and still enough to stop a site. The `|` only adds a second option to try, and `\u200c` is an ordinary character to the engine. Length alone isn't the problem either: a well-behaved pattern reads 20,000 characters in one quick pass. A loop from each end, or the built-in `trim`, does exactly that.
 
-Q: Which of these is a *guaranteed* defence against catastrophic backtracking, whatever pattern a developer writes?
-- [ ] Compiling the regex once and caching it
-- [ ] Adding the `^` and `$` anchors
-- [x] Running it on a linear-time engine such as RE2, Go's `regexp` or .NET's `RegexOptions.NonBacktracking`
-- [ ] Using a lazy quantifier (`*?`) instead of a greedy one
-> Caching saves compile time, not match time. Anchors and lazy quantifiers change the order in which the engine tries the options, not how many there are. Automaton-based engines never backtrack, so their running time grows linearly with the input. The price is no backreferences or lookaround.
+Q: Your team can't review every regex its developers will ever write. Which measure *guarantees* that none of them can backtrack catastrophically?
+- [ ] Compiling each regex once and reusing it
+- [ ] Requiring `^` and `$` in every pattern
+- [ ] Rejecting any input longer than 100 characters
+- [x] Running them all on a linear-time engine such as RE2 or Go's `regexp`
+> Linear-time engines never backtrack. They follow all the possibilities at once in a single pass, so no pattern can send them on the endless errand. Reusing a compiled regex saves compile time, not matching time. Anchors don't remove any of the ways to divide the text, and `$` is often what makes the match fail. A 100-character limit does tame polynomial patterns, but the example at the top of this lesson needs only 40.

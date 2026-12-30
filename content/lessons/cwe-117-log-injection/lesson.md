@@ -3,6 +3,8 @@
   https://cwe.mitre.org/data/definitions/117.html (Improper Output Neutralization for Logs)
   https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html (sanitize event data against log injection: line breaks and delimiters; encode for the log format; "Parameterized logging alone does not prevent CR/LF log injection; use a structured encoder"; prefer structured formats such as JSON; limit the size of user input in log messages)
   https://owasp.org/www-community/attacks/Log_Injection (forged entries, terminal escape sequences, log viewers in browsers)
+  https://dcid.me/texts/attacking-log-analysis-tools.html (incident: Daniel Cid, 2007: DenyHosts, Fail2ban and BlockHosts could be made to block addresses chosen by the attacker, because sshd logs attacker-supplied text and the tools' regexes matched it anywhere in the line; the value "all" made DenyHosts write "sshd: all" to hosts.deny; confirmed through search results only)
+  https://nvd.nist.gov/vuln/detail/CVE-2007-4323 (DenyHosts 2.6, a closely related variant using the SSH client version string; not mentioned in the text)
   https://github.com/expressjs/morgan/security/advisories/GHSA-4vj7-5mj6-jm8m (CVE-2026-5078, June 2026: :remote-user written without neutralizing CR/LF, so a crafted Basic auth username forges access-log lines; 1.2.0 to 1.10.1, fixed in 1.11.0)
   https://github.com/expressjs/morgan/security/advisories/GHSA-jxfw-x594-9x9m (CVE-2026-15603, Aug 2026: the 1.11.0 escaping covered C0 controls, DEL and backslash but not U+0085, U+2028, U+2029; below 1.12.0, fixed in 1.12.0)
   https://github.com/expressjs/morgan/security/advisories/GHSA-9f6g-j8ch-79g4 (CVE-2026-87859, Sept 2026: escaping added in 1.11.0/1.12.0 covered control characters, Unicode line separators and backslashes but not the double quote that delimits combined-format fields; fixed in 1.12.1)
@@ -10,7 +12,7 @@
   https://commons.apache.org/proper/commons-text/apidocs/org/apache/commons/text/StringEscapeUtils.html (escapeJava)
   https://pkg.go.dev/log/slog (JSONHandler)
   Log4j EncodingPatternConverter source (apache/logging-log4j2, 2.x): the CRLF option replaces only CR and LF with \r and \n.
-  Tested locally (Dec 2026): Python repr() escapes \n, ESC, U+0085, U+2028 but not a double quote; JSON.stringify and pino 9 leave U+2028 and U+0085 raw; Go slog JSONHandler escapes U+2028 but leaves U+0085 raw; Go %q escapes all of them; less (default) shows ESC as a highlighted "ESC", -R drops non-colour sequences and -r passes them to the terminal.
+  Tested locally (Dec 2026): the forged lines in the walk-through; Python repr() escapes \n, ESC, U+0085, U+2028 but not a double quote; JSON.stringify and pino 9 leave U+2028 and U+0085 raw; Go slog JSONHandler escapes U+2028 but leaves U+0085 raw; Go %q escapes all of them; less (default) shows ESC as a highlighted "ESC", -R drops non-colour sequences and -r passes them to the terminal.
   Log4Shell (CVE-2021-44228) is a different weakness (JNDI lookup in logged strings, CWE-917); it is only mentioned as a reminder that log messages carry attacker input.
 -->
 # CWE-117
@@ -20,64 +22,78 @@ short: Log Injection
 category: Injection
 
 ## Summary
-Logs are a file format too. A typical text log has one event per line, with fields separated by spaces or quotes, and everything that reads it (people running `grep` or `tail -f`, log shippers, SIEM rules, dashboards, the incident responder at 3 a.m.) trusts that structure. When an application writes a value it got from a request straight into a log line, the attacker gets to write part of that file, including the characters that define its structure.
+A log is your application's diary. You trust it because only the application writes in it. Except that it keeps quoting strangers word for word: usernames, URLs, browser names, search terms. If a stranger's words go in **unescaped**, the stranger can write diary entries of their own, in your application's handwriting.
 
-A walk-through: a login handler logs `login failed user=%s ip=%s`. Mallory sends this username, with a real newline in the middle:
+It works because a typical text log is a file format with very simple rules: a line break ends an event, and spaces or quotes separate the fields. Everyone who reads the log relies on those rules, from `grep` and the alerting system to the person on call at 3 a.m. An attacker who gets a line break into a logged value gets to start a new event.
 
-`nobody ip=203.0.113.9` + newline + `2026-12-15T02:13:07Z INFO login ok user=admin ip=10.0.0.5`
+**Walk-through.** A login handler logs `login failed user=%s ip=%s`. Mallory tries to log in from `198.51.100.7`, and in the username field she sends this, with a real line break in the middle (`%0A` in the form data):
 
-The log now holds two lines that look exactly like the application's own: a failed login for `nobody` and a *successful* admin login from an internal address that never happened. The real `ip=` of Mallory's request trails off the end of the forged line, where nobody looks. With enough of these she can bury her real activity, frame another user, or trip (or silence) alerting rules that count lines.
+`nobody ip=203.0.113.9` + line break + `2026-12-15T02:13:07Z INFO login ok user=admin ip=10.0.0.5`
 
-Newlines aren't the only dangerous characters. A double quote can end a quoted field early, so a parser that splits by field reads the attacker's text as the next field. ANSI escape sequences (starting with the ESC byte, `\x1b`) are run by the terminal of whoever `cat`s or `tail`s the log, and can hide lines, rewrite what was shown or change the window title. Unicode line breaks (`U+2028`, `U+2029` and the next-line character `U+0085`) end the line in some viewers and log processors. And logs shown in a web dashboard need HTML escaping like any other page.
+One failed login, but the log now has two lines:
 
-A common misunderstanding: parameterized logging (`log.info("user {}", name)` in SLF4J, `%s` arguments in Python's `logging`) is *not* the log equivalent of a prepared SQL statement. It saves formatting work and keeps the attacker's text from being read as the format string, but it inserts the value as-is, newlines and all.
+`2026-12-15T02:13:07Z WARN login failed user=nobody ip=203.0.113.9`
+
+`2026-12-15T02:13:07Z INFO login ok user=admin ip=10.0.0.5 ip=198.51.100.7`
+
+The first line blames someone else's address. The second reports a *successful* admin login from inside your network, which never happened. Mallory's real address is still there, dangling off the end of the forged line, where a tired reader takes it for a glitch. Nobody broke into the log file. The application wrote every word itself.
+
+Line breaks are the classic, but any character that means something to a reader of the log will do:
+
+**Quotes and spaces** end a field early, so a parser reads the attacker's text as the *next* field. **Escape sequences** (starting with the ESC byte, `\x1b`) are commands to a terminal. Run `cat` or `tail` on the log and your own terminal obeys them, for example by erasing the line above. **Unicode line breaks** (`U+2028`, `U+2029` and `U+0085`) are ordinary characters to some programs and a new line to others. And **HTML** in a log entry becomes XSS if your web dashboard shows it unescaped.
+
+One trap catches careful developers. `log.info("user {}", name)` *looks* like a prepared SQL statement, so it feels safe. It isn't the same thing. Parameterized logging stops the attacker's text from being read as the format string, but it pastes the value in as it is, line breaks and all.
 
 ## Impact
-Log injection rarely gets an attacker in on its own. What it attacks is your ability to see them: forged or hidden entries corrupt the audit trail you need after an incident, wrong data flows into alerting and fraud rules, and an admin's terminal or a log dashboard can be made to show something other than what happened (or, with an XSS in the viewer, run the attacker's script in an admin's session). Logs used as evidence lose their value once anyone could have written a line.
+Log injection rarely lets an attacker in. It attacks your ability to notice them. Forged entries frame other users, send investigators the wrong way, and trip or drown out alerts. Once anyone could have written a line, the log is also poor evidence. It's hard to solve a crime when the burglar has been editing the security guard's notebook.
 
-Even widely used loggers get this wrong. In 2026, **morgan**, the HTTP request logger used by countless Express apps, had to be fixed three times. CVE-2026-5078 (June): the `:remote-user` token wrote the username from the `Authorization` header without neutralizing CR/LF, so a crafted Basic auth header forged whole access-log lines; fixed in 1.11.0. CVE-2026-15603 (August): that new escaping covered ASCII control characters and backslashes but not the Unicode line breaks `U+0085`, `U+2028` and `U+2029`, so log processors that treat them as line ends could still be fed forged entries; fixed in 1.12.0. CVE-2026-87859 (September): even then the escaping didn't cover the double quote that delimits fields in the Apache combined format, so a `User-Agent` or `Referer` could still end its field early and shift what a field-based parser reads; fixed in 1.12.1. Escaping has to cover *every* character that has meaning in the output format, not just the obvious ones.
+It gets worse when a *program* acts on the log. In 2007 the researcher Daniel Cid looked at DenyHosts, Fail2ban and BlockHosts, tools that read a server's SSH log and block addresses with too many failed logins. SSH servers log some of what a stranger sends before anyone has logged in, and the tools looked for their "failed login" text anywhere in the line. So an attacker could send text that *looked like* a failed login from any address they liked, and the tool would block that address. For DenyHosts he showed that the "address" could even be the word `all`. The tool dutifully wrote `sshd: all` to its block list and shut everyone out, administrators included. The bouncer was taking names from a list that the troublemaker could write on.
+
+Escaping is also easy to get *almost* right. In 2026 **morgan**, a popular request logger for Express, needed three fixes in a row. The first (CVE-2026-5078) stopped line breaks in the Basic auth username from forging entries. The second (CVE-2026-15603) added the Unicode line breaks the first had missed. The third (CVE-2026-87859, fixed in 1.12.1) added the double quote, which had still let a value end its own field. If you write your own escaping, that is the list to beat.
 
 ## Prevention
-- Prefer structured logs: write each event as one JSON object per line with separate fields (Python `python-json-logger` or `structlog`, `pino` in Node.js, Go `log/slog` with `JSONHandler`, Spring Boot 3.4+ `logging.structured.format`, a JSON console formatter or Serilog in .NET). The encoder escapes newlines, quotes and ASCII control characters for you, and the attacker's text stays inside its own field. (Many JSON encoders, including `JSON.stringify` and pino, leave `U+2028` and `U+0085` as they are; that only matters if something downstream treats them as line breaks.)
-- If you must write plain text, encode untrusted values for that format: escape CR, LF, all other control characters (including ESC), Unicode line and paragraph separators, the field delimiters and the escape character itself. Go's `%q` and Apache Commons Text `StringEscapeUtils.escapeJava` escape all of these, double quotes included (spaces stay as they are, so put the value in quotes if spaces separate your fields; `%q` adds them for you); Python's `%r` escapes the control characters and line breaks but picks its own quote character and leaves `"` unescaped, so don't use it inside a `"`-delimited field. In the logger's pattern, Logback's `%replace` applies a regex you write to every message, but Log4j's `%enc{...}{CRLF}` escapes only CR and LF, not ESC or other control characters.
-- Don't count on parameterized logging, a `{}` placeholder or `%s` to neutralize anything: they insert the value unchanged.
-- Quote or delimit untrusted fields and put them *after* the fields you rely on (timestamp, level, status, IP), so a value that breaks out can't impersonate them.
-- Cap the length of logged user input. A 10 MB username shouldn't become a 10 MB log line.
-- Escape for the place logs are viewed, too: HTML-encode in web log viewers, and view raw text logs with `less` (which by default shows control characters as `ESC` and `^M` instead of running them; `-r` passes them to the terminal, `-R` lets colour codes through) rather than `cat`.
-- Keep up to date with your logging libraries and HTTP loggers; as morgan shows, their escaping is security code and gets security fixes.
+- Prefer **structured logs**: one JSON object per line, with each value in its own field. Use `python-json-logger` or `structlog` in Python, `pino` in Node.js, `log/slog` with `JSONHandler` in Go, `logging.structured.format` in Spring Boot 3.4+, and Serilog or the JSON console formatter in .NET. The encoder escapes line breaks, quotes and ASCII control characters for you. (Many, including `JSON.stringify` and pino, leave `U+2028` and `U+0085` alone. That only matters if something downstream treats them as line breaks.)
+- If you must write plain text, **escape** untrusted values: CR, LF, every other control character (including ESC), Unicode line separators, your field delimiters and the escape character itself. Go's `%q` does all of this and adds the quotes. Apache Commons Text's `escapeJava` does too, but you add the quotes yourself.
+- Know the gaps in the convenient helpers. Python's `%r` escapes control characters and line breaks but picks its own quote character, so don't use it inside a field you already wrapped in `"`. Log4j's `%enc{...}{CRLF}` escapes CR and LF and nothing else. Logback's `%replace` is exactly as good as the regex you give it.
+- Don't count on `{}` or `%s` placeholders to neutralize anything. They insert the value unchanged.
+- Put the fields you rely on (timestamp, level, status, IP) *before* the untrusted ones, and put quotes around the untrusted ones.
+- If a program reacts to your logs (blocking addresses, raising alerts), have it read a specific field of a structured event. Don't let it search for a phrase anywhere in the line.
+- Cap the length of logged input. A 10 MB username shouldn't become a 10 MB log line.
+- Escape again where logs are *viewed*: HTML-encode them in web dashboards, and read raw files with `less` instead of `cat`. By default `less` shows control characters as `ESC` or `^M`; its `-r` option sends them to your terminal after all.
+- Keep logging libraries up to date. As morgan shows, their escaping is security code and gets security fixes.
 
 ## Quiz
-Q: A Java service logs `log.warn("Failed login for {}", username)` using SLF4J. Is that safe from log injection?
-- [ ] Yes, placeholders work like prepared statements and escape the value
-- [x] No, the placeholder inserts the value unchanged, so a newline in `username` still starts a forged line
-- [ ] Yes, as long as Logback is the backend
-- [ ] No, but only because `{}` placeholders allow format-string attacks
-> Parameterized logging only avoids building the string when the level is disabled and keeps the value from being treated as the message pattern. It doesn't encode anything, so CR, LF and escape sequences reach the log intact. You need an encoder (JSON output, or escaping such as Logback `%replace` or `StringEscapeUtils.escapeJava`) to neutralize them.
+Q: A Java service logs `log.warn("Failed login for {}", username)` using SLF4J. Is it safe from log injection?
+- [ ] Yes, `{}` works like the `?` in a prepared statement
+- [ ] Yes, because the message pattern is a constant
+- [x] No, a line break in `username` still starts a new line in the log
+- [ ] No, because the attacker can put `{}` in the username and read other variables
+> The placeholder looks like a prepared statement but only does the pasting, not the protecting. A constant pattern is good practice, yet the danger here is in the *value*. A `{}` inside the value is harmless, because SLF4J only fills in placeholders found in the pattern. What's missing is an encoder: JSON output, or escaping the value first.
 
-Q: Which payload in a logged `username` field is most useful for *forging an extra log entry* in a plain-text, one-event-per-line log?
-- [ ] `admin' OR '1'='1`
-- [ ] `<script>alert(1)</script>`
-- [x] `x` followed by a line feed and a fake line such as `2026-12-15T02:13:07Z INFO login ok user=admin`
-- [ ] A username of 10,000 `A` characters
-> The line feed ends the real entry, and the text after it starts a new one that looks exactly like the application's own. The SQL and HTML payloads target other interpreters (although the HTML one matters if logs are shown in a web viewer without escaping), and a very long value is a nuisance, not a forged entry.
+Q: To stop forged entries, a teammate logs `username.replace("\n", "")` in a plain-text log. What can an attacker still do?
+- [x] Use other special characters, such as ESC sequences that hide lines in a terminal, or quotes and spaces that fake a field
+- [ ] Nothing, without a line feed there is no log injection
+- [ ] Send `\n` as a backslash and the letter n, which the log turns back into a line break
+- [ ] Send two line feeds, because `replace` only removes the first one
+> Removing the line feed stops the classic attack and leaves the rest of the family: carriage returns, ESC sequences, Unicode line breaks and field delimiters. A backslash followed by `n` is just two visible characters and starts no new line. "Only the first one" is true for JavaScript's `replace` with a string, but not in Python or Java, and fixing it wouldn't close the other holes. Escape *everything* that has a meaning in the format, or let a JSON encoder do it.
 
-Q: An administrator runs `tail -f app.log` in a terminal. An attacker logged a user agent containing `ESC[1A ESC[2K` (bytes `\x1b[1A\x1b[2K`). What can happen?
-- [ ] Nothing, terminals ignore bytes they don't recognise
-- [x] The terminal executes the escape sequences, here moving the cursor up and erasing the previous line so that entry disappears from view
-- [ ] The log file is truncated on disk
+Q: An administrator runs `tail -f app.log`. An attacker's logged user agent contains the bytes `\x1b[1A\x1b[2K`. What happens?
+- [ ] Nothing, terminals ignore bytes they can't print
+- [ ] The previous entry is deleted from the log file
 - [ ] The shell runs the text as a command
-> ANSI escape sequences are instructions for the terminal. `ESC[1A` moves the cursor up a line and `ESC[2K` clears it, so the line above (perhaps the attacker's own suspicious request) vanishes from the admin's screen. The file on disk is unchanged and no command runs. Escape control characters before writing, and read logs with `less`, which shows them instead of running them.
+- [x] The terminal moves the cursor up a line and erases it, so the previous entry vanishes from the screen
+> `ESC[1A` means "cursor up one line" and `ESC[2K` means "erase this line", and terminals follow such instructions wherever they come from. The file on disk still has the entry, and the shell never sees the text because `tail` only prints it. But the administrator who is *watching* has just missed something. Escape control characters when writing, and use `less` when reading.
 
-Q: After the fixes in 1.11.0 and 1.12.0, morgan escaped control characters, Unicode line separators and backslashes in logged fields. Why was CVE-2026-87859 still possible?
-- [ ] Because morgan didn't escape anything in the `Referer` header
-- [ ] Because newlines were still allowed in the request URL
-- [x] Because the double quote, which delimits fields in the combined log format, wasn't escaped, so a value could end its field early
-- [ ] Because the fix only applied to Windows line endings
-> The combined format wraps fields such as the user agent and referer in double quotes. An unescaped `"` lets the attacker close the field and have a field-based parser read their text as the next field. The lesson: neutralize every character that has meaning in the output format, delimiters included, or use a structured format whose encoder already does.
+Q: A script bans attackers: on every line containing `login failed`, it takes the first `ip=` and blocks that address. The lines look like `login failed user=%s ip=%s`, and all control characters are already stripped. Can Mallory get your office's address, `203.0.113.50`, banned?
+- [ ] No, she can't start a new line, so she can't forge anything
+- [x] Yes, by failing to log in as `x ip=203.0.113.50`
+- [ ] No, the server fills in `ip=` itself, so it is always the real address
+- [ ] Yes, but only by sending packets with a forged source address
+> The line becomes `login failed user=x ip=203.0.113.50 ip=198.51.100.7`, and the script believes the first address it sees. The server's own `ip=` is honest, but it comes second. No line break and no network tricks needed: a space was enough, because spaces separate the fields. It's the same idea as the 2007 DenyHosts bug. Log the event as JSON and have the script read the `ip` field.
 
-Q: Your team switches from plain-text logs to one JSON object per line written by a standard JSON logger. What does that change about log injection?
-- [x] Newlines, quotes and control characters in values are escaped by the encoder, so a value can't create new entries or fields; viewers that render the values must still escape them for their own output
-- [ ] Nothing, JSON logs are just as easy to forge
-- [ ] Log injection becomes impossible everywhere, including in the web dashboard that displays the logs
-- [ ] It only helps if every value is also Base64-encoded
-> A JSON encoder writes `\n` as the two characters `\` and `n` and escapes `"` and control characters, so each event stays one line and every value stays in its own field. That fixes the log file itself. A dashboard that later puts those values into HTML still has to HTML-encode them, or the old problem comes back as XSS.
+Q: Your team switches to a standard JSON logger that writes one object per line. What still needs attention?
+- [ ] Nothing, log injection is now impossible everywhere
+- [ ] Line breaks in values, because JSON strings can contain them as they are
+- [x] The web dashboard that displays the values, which must still HTML-encode them
+- [ ] Every value, which should be Base64-encoded before it is logged
+> The encoder writes a line break as the two characters `\n` and escapes quotes, so a value can't leave its field or its line. (A raw line break inside a string isn't valid JSON.) That makes the *file* safe. When a dashboard decodes the value and puts it on a web page, `<script>` is `<script>` again. Base64 would protect the file too, along with protecting you from ever reading it.
