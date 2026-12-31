@@ -10,7 +10,8 @@
 //
 // It checks: home, progress and about pages; every lesson in every language that has an
 // example (code lines, marked lines, quiz and payload lab are present); that solving an
-// exercise, the quiz, the pager links and the progress table work on one lesson; and that the
+// exercise, its hint, reveal, code view and retry buttons, the quiz, the pager links and the
+// progress table (and its reset) work on one lesson; and that the
 // home page category filter, search and language picker, the lesson language tabs, every preset
 // of every payload lab and the theme toggle respond. Nothing is written to the repository.
 
@@ -45,6 +46,7 @@ const fail = (where, msg) => failures.push(`${where}: ${msg}`);
 
 const browser = await chromium.launch();
 const page = await browser.newPage();
+page.setDefaultTimeout(10000); // everything is local, so a missing element should fail soon
 let current = "load";
 page.on("pageerror", (e) => fail(current, `page error: ${e.message}`));
 page.on("console", (m) => { if (m.type() === "error") fail(current, `console error: ${m.text()}`); });
@@ -101,6 +103,32 @@ await page.waitForFunction((id) => !location.hash.startsWith(`#/cwe/${id}/`), c0
 if (!(await page.locator("h1").count())) fail(current, "pager link did not render the next page");
 await visit("#/progress");
 if (!(await page.locator(".m-cell.m-solved").count())) fail(current, "solved exercise not shown in progress");
+
+// The other exercise controls: hint, reveal, code views, try again, retry quiz, and a line picked by
+// keyboard. The hint must be the lesson's category hint, which comes from content/categories.md.
+await page.evaluate(() => localStorage.clear());
+await page.reload(); // app.js also keeps the progress in memory
+await visit(`#/cwe/${c0.id}/${l0.id}`);
+await page.click("[data-hint]");
+const hint = C.categories.find((x) => x.name === c0.category).hint;
+if ((await page.locator("[data-feedback]").textContent()) !== `Hint: ${hint}`) fail(current, "the hint is not the category's hint");
+await page.click("[data-reveal]");
+if (!(await page.locator("[data-solution]:not([hidden]) .pane-secure").count())) fail(current, '"Show me" did not show the fix');
+for (const [view, hidden] of [["vuln", ".pane-secure"], ["secure", ".pane-vuln"]]) {
+  await page.click(`[data-view="${view}"]`);
+  if (await page.locator(hidden).isVisible()) fail(current, `code view "${view}" still shows ${hidden}`);
+}
+await page.click("[data-retry]");
+await page.locator('[data-line="1"]').press("Enter");
+if ((await page.locator('[data-line="1"]').getAttribute("aria-pressed")) !== "true") fail(current, "a line can't be picked with the keyboard after \"Try again\"");
+for (let qi = 0; qi < c0.quiz.length; qi++) await page.click(`[data-q="${qi}"] [data-opt="${c0.quiz[qi].answer ? 0 : 1}"]`);
+await page.click("[data-quiz-retry]");
+if (await page.locator(".opt:disabled").count()) fail(current, "retrying the quiz did not enable its options again");
+await visit("#/progress");
+if (!(await page.locator("td .m-cell.m-revealed").count())) fail(current, "revealed exercise not shown in progress");
+await page.click("[data-reset]");
+await page.click("[data-reset]"); // asks for confirmation first
+if (await page.locator("td .m-cell.m-revealed").count()) fail(current, "resetting did not clear the progress");
 
 // Home page navigation: category filter, search, language picker
 await visit("#/");
@@ -162,4 +190,4 @@ if (failures.length) {
   console.error(`\n${failures.length} problem(s) found.`);
   process.exit(1);
 }
-console.log(`OK: 3 pages and ${pages} lesson pages rendered without errors; exercise, quiz, pager, progress, filters, language switching, payload labs (every preset) and theme toggle work.`);
+console.log(`OK: 3 pages and ${pages} lesson pages rendered without errors; exercise (solve, hint, reveal, views, retry), quiz, pager, progress, filters, language switching, payload labs (every preset) and theme toggle work.`);
