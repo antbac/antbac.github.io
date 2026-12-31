@@ -17,6 +17,8 @@ const SKIP = {
   csharp: [C_COMMENTS, TRIPLE, String.raw`(?:@\$?|\$@)"(?:""|[^"])*"`, QUOTED], // @"..." has no \ escapes
   cpp: [C_COMMENTS, String.raw`R"\([\s\S]*?\)"`, QUOTED],
   go: [C_COMMENTS, "`[^`]*`", QUOTED],
+  // Strings may span lines, "?>" ends a line comment, and #[...] is an attribute, not a comment.
+  php: [String.raw`(?:\/\/|#(?!\[))(?:(?!\?>)[^\n])*|\/\*[\s\S]*?\*\/`, String.raw`"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'`],
 };
 
 const PAIRS = { ")": "(", "]": "[", "}": "{" };

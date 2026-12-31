@@ -228,7 +228,7 @@ const WARNINGS = [
   ["lesson without a Sources comment", { [`${L}/lesson.md`]: (t) => t.replace(/^<!--[\s\S]*?-->\n/, "") }, `no "<!-- Sources: ... -->" comment at the top`],
   ["Sources comment without a URL", { [`${L}/lesson.md`]: (t) => t.replace(/^(<!--[\s\S]*?-->)/, (c) => c.replace(/https?:\/\//g, "")) }, "the Sources comment lists no http(s) URL"],
   ["Sources comment without the lesson's own CWE entry", { [`${L}/lesson.md`]: sub("definitions/89.html", "definitions/943.html") }, "the Sources comment doesn't list the lesson's own CWE entry"],
-  ["index.html description missing a language", { "index.html": sub(" and Go.", ".") }, "index.html meta description does not mention Go"],
+  ["index.html description missing a language", { "index.html": sub(" and PHP.", ".") }, "index.html meta description does not mention PHP"],
 ];
 
 const applyFiles = (files) => {
@@ -382,6 +382,7 @@ for (const [lang, code] of [
   ["csharp", `var p = @"C:\\"; var q = $@"a ""("" b"; /* ( */`],
   ["cpp", `char c = '"'; const char *s = R"({ " )"; f(c);`],
   ["go", "r := '('\ns := `{ \" (`"],
+  ["php", `#[A] # it's (\n$a = "it's {\n("; // ( ?>\n<p title="<?= f(')') ?>">`],
 ]) check(`syntaxProblem() accepts valid ${lang} code`, syntaxProblem(code, lang) === null, `${syntaxProblem(code, lang)}`);
 check("syntaxProblem() reports the line of a JavaScript error", /^line 3: /.test(syntaxProblem('import a from "a";\nf();\nlet = = 1;', "javascript")), syntaxProblem('import a from "a";\nf();\nlet = = 1;', "javascript"));
 check("syntaxProblem() reports the line of a mismatched bracket", syntaxProblem("f();\ng(];", "java") === `line 2: "]" doesn't match an open bracket`);

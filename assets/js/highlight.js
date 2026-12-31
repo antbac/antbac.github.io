@@ -7,6 +7,7 @@
     java: "abstract boolean break byte case catch char class const continue default do double else enum extends final finally float for if implements import instanceof int interface long native new package private protected public record return short static super switch synchronized this throw throws transient try var void volatile while true false null",
     csharp: "abstract as async await base bool break byte case catch char checked class const continue decimal default delegate do double else enum event explicit extern false finally fixed float for foreach goto if implicit in int interface internal is lock long namespace new null object operator out override params private protected public readonly record ref return sbyte sealed short sizeof stackalloc static string struct switch this throw true try typeof uint ulong unchecked unsafe ushort using var virtual void volatile while when and or not",
     go: "break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var nil true false iota any bool byte rune string error int int8 int16 int32 int64 uint uint8 uint16 uint32 uint64 uintptr float32 float64",
+    php: "abstract and array as bool break callable case catch class clone const continue declare default do echo else elseif empty enum exit extends false final finally float fn for foreach function global goto if implements include include_once instanceof int interface isset iterable list match mixed namespace never new null object or print private protected public readonly require require_once return self static string switch this throw trait true try unset use var void while xor yield",
     cpp: "auto bool break case catch char class const constexpr continue default delete do double else enum extern false float for goto if inline int long namespace new nullptr operator private protected public return short signed sizeof static static_cast const_cast reinterpret_cast struct switch template this throw true try typedef typename union unsigned using virtual void volatile while size_t uint8_t uint16_t uint32_t uint64_t int32_t ssize_t pid_t NULL",
   };
   const SETS = Object.fromEntries(Object.entries(KW).map(([k, v]) => [k, new Set(v.split(" "))]));
@@ -53,6 +54,11 @@
         }
 
         let m;
+        if (lang === "php" && (m = rest.match(/^\$(?!this\b)[A-Za-z_]\w*/))) {   // $list or $class is a name, not a keyword
+          html += esc(m[0]);
+          i += m[0].length;
+          continue;
+        }
         if (!hashComment && rest.startsWith("/*")) { inBlock = true; continue; }
         if ((!hashComment && rest.startsWith("//")) || (hashComment && rest[0] === "#")) {
           html += span("comment", rest);
