@@ -21,6 +21,8 @@
 //   - inline() in assets/js/app.js renders the supported Markdown, and leaves `code` alone;
 //   - CONTRIBUTING.md documents exactly the fields, sections, payload lab ids and highlighter
 //     languages that build.mjs accepts (defined in scripts/lib/project.mjs) and assets/js/ defines;
+//   - the syntax check for examples covers every language and accepts valid code;
+//   - links to sections in the docs work, and README.md's "Project layout" lists every script;
 //   - every repository path that README.md and CONTRIBUTING.md mention exists, and their
 //     Playwright install commands name the version CI pins;
 //   - the package.json shortcuts name existing scripts, and `npm test` runs what CI's check job runs;
@@ -35,6 +37,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import * as project from "./lib/project.mjs";
+import { syntaxProblem } from "./lib/syntax.mjs";
 
 const { ROOT } = project;
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "sca-tooling-"));
@@ -96,6 +99,8 @@ const BROKEN = [
   ["extra text next to a code block", `${L}/python.md`, sub("## Secure\n", "## Secure\nstray text\n"), "only one code block is allowed"],
   ["missing ## Why", `${L}/python.md`, sub("## Why", "## Fix"), `missing "## Why"`],
   ["heading for another CWE", `${L}/python.md`, sub("# CWE-89", "# CWE-90"), "but the folder is for CWE-89"],
+  ["heading above the lesson's own", `${L}/lesson.md`, sub("# CWE-89", "## Notes\n# CWE-89"), `text outside a "# CWE-" section: ## Notes`],
+  ["JavaScript example with a syntax error", `${L}/javascript.md`, sub(/(## Secure\n```javascript\n)/, "$1if (\n"), "not valid JavaScript, line "],
   ["unknown applicability", LIMITED, sub("applicability: limited", "applicability: limit"), "applicability must be one of"],
   ["misspelled lesson field", `${L}/lesson.md`, sub("short:", "shrot:"), `unknown field "shrot"`],
   ["misspelled section heading", `${L}/lesson.md`, sub("## Impact", "## Impacts"), `unknown section "## impacts"`],
@@ -188,6 +193,7 @@ for (const [name, rel, expected] of [
 // null (delete the file or folder). Everything is restored afterwards.
 const G = "content/lessons/cwe-89-sql-injection/go.md";
 const SCENARIOS = [
+  ["lesson folder id with a leading zero", { "content/lessons/cwe-089-again/lesson.md": "# CWE-089\n" }, "folder name must be cwe-<id>-<slug>"],
   ["lesson folder name with capitals", { "content/lessons/CWE-9999-Upper/lesson.md": "# CWE-9999\n" }, "folder name must be cwe-<id>-<slug> in lowercase"],
   ["two folders for one CWE", { "content/lessons/cwe-89-again/lesson.md": "# CWE-89\n" }, "CWE-89 already has a lesson folder"],
   ["lesson folder without lesson.md", { "content/lessons/cwe-9999-empty/python.md": "# CWE-9999\n" }, "missing lesson.md"],
@@ -216,6 +222,7 @@ const WARNINGS = [
   ["quiz with every answer in the same position", { [`${L}/lesson.md`]: (t) => t.replace(/(?:^- \[[ x]\] .*\n)+/gm, (o) => o.replace(/^- \[x\]/gm, "- [ ]").replace("- [ ]", "- [x]")) }, "the correct answer is always option 1"],
   ["category no lesson uses", { "content/categories.md": (t) => t + "\n## Unused\nA hint.\n" }, `category "Unused" in content/categories.md is not used`],
   ["payload lab no lesson uses", { [`${L}/lesson.md`]: sub("playground: sqli\n", "") }, `payload lab "sqli" in assets/js/playgrounds.js is not used by any lesson`],
+  ["example with an unclosed bracket", { [`${L}/java.md`]: sub(/(## Secure\n```java\n)/, "$1if (\n") }, `CWE-89 Secure: line 1: "(" is never closed`],
   ["missing example", { [G]: null }, "go: no example yet for"],
   ["language without a highlighter keyword list", { "content/languages/rust.md": "---\nid: rust\nname: Rust\n---\n" }, "rust: no keyword list in assets/js/highlight.js"],
   ["lesson without a Sources comment", { [`${L}/lesson.md`]: (t) => t.replace(/^<!--[\s\S]*?-->\n/, "") }, `no "<!-- Sources: ... -->" comment at the top`],
@@ -341,6 +348,8 @@ for (const [name, files, expected] of WARNINGS) {
   const again = run("new-lesson.mjs", "99999", "python");
   check("new-lesson.mjs never overwrites a file", again.code === 0 && readTmp(`${dir}/python.md`) === "keep me" && again.out.includes("exists, left alone"), again.out);
   const bad = run("new-lesson.mjs", "99998");
+  const zero = run("new-lesson.mjs", "089", "sql", "python");
+  check("new-lesson.mjs rejects a CWE id with a leading zero", zero.code === 1 && zero.out.includes("usage:"), zero.out);
   check("new-lesson.mjs asks for a slug for a new lesson", bad.code === 1 && bad.out.includes("give a slug"), bad.out);
   fs.rmSync(tmp(dir), { recursive: true });
   check("content.js left alone by the failed builds", readTmp(OUT) === before);
@@ -360,6 +369,22 @@ for (const [name, files, expected] of WARNINGS) {
     ["`*a*` 2 * 3 * 4", "<code>*a*</code> 2 * 3 * 4"],
   ] : []) check(`inline() renders ${text}`, inline(text) === html, `expected ${html}\ngot      ${inline(text)}`);
 }
+
+// ---------- The syntax check for examples (scripts/lib/syntax.mjs) ----------
+// Valid code that a naive check would reject, and slips it must find, per language.
+for (const l of fs.readdirSync(project.LANGUAGES).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3))) {
+  check(`syntaxProblem() checks ${l} code`, syntaxProblem("f(1;\n", l) !== null, `add "${l}" to SKIP in scripts/lib/syntax.mjs`);
+}
+for (const [lang, code] of [
+  ["javascript", `import fs, { x } from "node:fs";\nimport {\n  y,\n} from 'y';\nimport "z";\nexport default class A {}\nexport const r = /[(]/;\nawait x(import.meta.url);`],
+  ["python", `# don't (\nx = """ ( " """\ny = ')' + f"{x}"`],
+  ["java", `char c = '('; // it's {\nString s = """\n  { " (\n  """;`],
+  ["csharp", `var p = @"C:\\"; var q = $@"a ""("" b"; /* ( */`],
+  ["cpp", `char c = '"'; const char *s = R"({ " )"; f(c);`],
+  ["go", "r := '('\ns := `{ \" (`"],
+]) check(`syntaxProblem() accepts valid ${lang} code`, syntaxProblem(code, lang) === null, `${syntaxProblem(code, lang)}`);
+check("syntaxProblem() reports the line of a JavaScript error", /^line 3: /.test(syntaxProblem('import a from "a";\nf();\nlet = = 1;', "javascript")), syntaxProblem('import a from "a";\nf();\nlet = = 1;', "javascript"));
+check("syntaxProblem() reports the line of a mismatched bracket", syntaxProblem("f();\ng(];", "java") === `line 2: "]" doesn't match an open bracket`);
 
 // ---------- CONTRIBUTING.md documents the format the code accepts ----------
 // The field tables, section headings, payload lab ids and highlighter languages in CONTRIBUTING.md
@@ -417,6 +442,25 @@ for (const doc of ["README.md", "CONTRIBUTING.md"]) {
   for (const p of paths) {
     check(`${doc} mentions ${p}, which exists`, fs.existsSync(path.join(ROOT, p)));
   }
+}
+
+// The reverse: README.md's "Project layout" lists every script and hand-written site file.
+{
+  const layout = fs.readFileSync(path.join(ROOT, "README.md"), "utf8").split(/^## Project layout$/m)[1]?.split(/^## /m)[0] || "";
+  for (const dir of ["scripts", "scripts/lib", "assets/js", "assets/css", ".github/workflows"]) {
+    for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+      if (!e.isFile() || e.name.startsWith(".")) continue;
+      check(`README.md "Project layout" lists ${dir}/${e.name}`, layout.split("\n").some((l) => l.startsWith(`${dir}/${e.name} `)));
+    }
+  }
+}
+
+// Links to a section, such as [edit one](#edit-an-existing-lesson), use the anchor GitHub derives
+// from its heading, so renaming a heading breaks them without any other sign.
+for (const doc of ["README.md", "CONTRIBUTING.md"]) {
+  const text = fs.readFileSync(path.join(ROOT, doc), "utf8").replace(/^(`{3,})[^\n]*\n[\s\S]*?^\1$/gm, "");
+  const anchors = new Set([...text.matchAll(/^#+ (.+)$/gm)].map((m) => m[1].toLowerCase().replace(/[^\w\- ]/g, "").replace(/ /g, "-")));
+  for (const [, anchor] of text.matchAll(/\]\(#([^)]*)\)/g)) check(`${doc} links to #${anchor}, which exists`, anchors.has(anchor));
 }
 
 // ---------- The Playwright version is the same everywhere ----------

@@ -21,7 +21,7 @@ const die = (msg) => { console.error(`error: ${msg}`); process.exit(1); };
 const rel = (p) => path.relative(ROOT, p);
 
 const [id, ...rest] = process.argv.slice(2);
-if (!id || !/^\d+$/.test(id)) {
+if (!id || !/^[1-9]\d*$/.test(id)) {
   die("usage: node scripts/new-lesson.mjs <cwe-id> [<slug>] [lang ...]   (e.g. 601 open-redirect)");
 }
 

@@ -19,6 +19,7 @@ import {
   CWE_META, CWE_SECTIONS, EXAMPLE_META, EXAMPLE_SECTIONS, APPLICABILITY, LANGUAGE_META, FENCE_ALIASES,
   TAB_INDENTED,
 } from "./project.mjs";
+import { syntaxProblem } from "./syntax.mjs";
 
 // The allowed fields and sections (CWE_META, CWE_SECTIONS, ...) are defined in ./project.mjs,
 // which the other scripts share. See CONTRIBUTING.md for what each field means.
@@ -132,7 +133,7 @@ function parseSections(body, file) {
       continue;
     }
     if (!current) {
-      if (line.trim() && !line.startsWith("#")) err(file, `text outside a "# CWE-" section: ${line.slice(0, 60)}`);
+      if (line.trim()) err(file, `text outside a "# CWE-" section: ${line.slice(0, 60)}`);
       continue;
     }
     const h2 = !inFence && line.match(/^##\s+(.+?)\s*$/);
@@ -201,7 +202,13 @@ function extractCode(text, marker, file, where, langId) {
       err(file, `${where}: line ${lines.length} is indented with ${tabs ? "spaces" : "a tab"}; ${langId} code is indented with ${tabs ? "tabs (as gofmt does)" : "spaces"}`);
     }
   }
-  return { lang: m[1], code: lines.join("\n"), marked };
+  const code = lines.join("\n");
+  // Exact for JavaScript, so an error; the bracket count used for other languages can be fooled by
+  // unusual syntax or a deliberately partial snippet, so only a warning.
+  const problem = syntaxProblem(code, langId);
+  if (problem && langId === "javascript") err(file, `${where}: not valid JavaScript, ${problem}`);
+  else if (problem) warn(`${path.relative(ROOT, file)}: ${where}: ${problem}`);
+  return { lang: m[1], code, marked };
 }
 
 // Report typos in metadata keys and "## " headings, which would otherwise be silently ignored.
@@ -509,7 +516,7 @@ export function loadContent({ verbose = false } = {}) {
   for (const dirName of list(lessonsDir)) {
     const dir = path.join(lessonsDir, dirName);
     if (!fs.statSync(dir).isDirectory()) { err(dir, "unexpected file (each lesson is a folder named cwe-<id>-<slug>)"); continue; }
-    const m = dirName.match(/^cwe-(\d+)(-[a-z0-9]+)*$/);
+    const m = dirName.match(/^cwe-([1-9]\d*)(-[a-z0-9]+)*$/);
     if (!m) { err(dir, `folder name must be cwe-<id>-<slug> in lowercase, e.g. cwe-89-sql-injection`); continue; }
     const id = m[1];
     if (folderOf.has(id)) { err(dir, `CWE-${id} already has a lesson folder: ${folderOf.get(id)}`); continue; }

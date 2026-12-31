@@ -20,7 +20,7 @@ content/
     python.md, javascript.md, …     the code example for each language, named after its language id
 ```
 
-Every lesson file has the same `# CWE-<id>` heading as its folder (as its first line, or right after a leading `<!-- ... -->` comment), so searching for `# CWE-89` finds all of them. The folder's slug is free text for humans (usually the lesson's `short` title); only the `cwe-<id>` prefix is used. Lesson order on the site comes from `order` in `lesson.md`, not from folder names. The build rejects any other file or folder in `content/`, except hidden ones such as `.DS_Store`, which it ignores.
+Every lesson file has the same `# CWE-<id>` heading as its folder (as its first line, or right after a leading `<!-- ... -->` comment), so searching for `# CWE-89` finds all of them. The folder's slug is free text for humans (usually the lesson's `short` title); only the `cwe-<id>` prefix is used (the id without leading zeros). Lesson order on the site comes from `order` in `lesson.md`, not from folder names. The build rejects any other file or folder in `content/`, except hidden ones such as `.DS_Store`, which it ignores.
 
 ## Workflow
 
@@ -111,6 +111,7 @@ Rules:
 - Mark only lines that contain code; a marker on an empty line is rejected.
 - Indent code with spaces, except Go, which is indented with tabs as `gofmt` does (`TAB_INDENTED` in `scripts/lib/project.mjs`); the build rejects the other kind of indentation, which usually means code was pasted from somewhere else.
 - The marker is followed by one space, then the line as written. Use `>>> ` only in *Vulnerable* and `+++ ` only in *Secure*; the build rejects a marker in the wrong block or without its space.
+- The code must be syntactically complete. The build rejects a JavaScript example that Node can't parse (`import`, `export` and top-level `await` or `return` are fine), and warns about unbalanced brackets in the other languages (see `scripts/lib/syntax.mjs`). Nothing checks that the code compiles or runs.
 - *Vulnerable* and *Secure* contain only the one code block, and the two blocks must differ. Put explanations in *Why* and *Fix*.
 - Open both code blocks with ```` ``` ```` followed by the language `id` (```` ```python ````, ```` ```javascript ````, …; plain-C examples in `cpp.md` may use ```` ```c ````, see `FENCE_ALIASES` in `scripts/lib/project.mjs`); the build rejects any other tag. The tag is for editors and GitHub's preview; the site's highlighting uses the language `id`. The highlighter knows `python`, `javascript`, `java`, `csharp`, `cpp`, `go`; add a keyword list for a new language in `assets/js/highlight.js` (the build warns if it is missing).
 
@@ -132,6 +133,8 @@ The site picks the new language up from the content automatically (picker, tabs,
 - a keyword list in `KW` in `assets/js/highlight.js`, for syntax highlighting;
 - the `**Languages:**` line in `README.md`;
 - `<meta name="description">` in `index.html`.
+
+Also add the language's comment and string syntax to `SKIP` in `scripts/lib/syntax.mjs`, so the brackets in its examples are checked; the self-test fails until you do.
 
 ```markdown
 ---
@@ -253,13 +256,14 @@ Everything is in `scripts/` and runs on Node alone (only `scripts/smoke.mjs` nee
 | File | What it holds |
 |---|---|
 | `scripts/lib/content.mjs` | The validation rules this file describes: reads `content/` and returns the site's data with every error and warning |
+| `scripts/lib/syntax.mjs` | The syntax check for code examples |
 | `scripts/lib/project.mjs` | What the scripts share: repository paths, the allowed fields and sections (`CWE_META`, `EXAMPLE_SECTIONS`, …), and what is read from other files: payload lab ids, highlighter languages, the site's text renderer `inline()` and the pinned Playwright version |
 | `scripts/lib/server.mjs` | The static server used by `scripts/serve.mjs` and `scripts/smoke.mjs` |
 | `scripts/build.mjs` | The build command: reports the problems found, warns when `README.md` or `index.html` no longer match the content, writes `assets/data/content.js` |
 | `scripts/new-lesson.mjs` | The templates for new lessons and examples |
 | `scripts/test-tooling.mjs` | The self-test for all of the above |
 
-After changing any of these, run `npm test`. The self-test works on a temporary copy of the repository, needs nothing installed, and also fails when this file or `README.md` no longer matches the code (fields, sections, lab ids, highlighter languages, repository paths, Playwright version). Common changes:
+After changing any of these, run `npm test`. The self-test works on a temporary copy of the repository, needs nothing installed, and also fails when this file or `README.md` no longer matches the code (fields, sections, lab ids, highlighter languages, repository paths, section links, the README's file list, Playwright version). Common changes:
 
 - **New field or section:** add it to the list in `scripts/lib/project.mjs`, use it in `scripts/lib/content.mjs`, and document it here.
 - **New validation rule:** add it to `scripts/lib/content.mjs` and a case for it to `scripts/test-tooling.mjs`: an error that one file edit triggers goes in `BROKEN`, one that needs a new, renamed or deleted file (or several edits) in `SCENARIOS`, and a warning in `WARNINGS`.
