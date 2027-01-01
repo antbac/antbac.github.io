@@ -37,7 +37,7 @@ int depth(JsonNode root) {
 ```
 
 ## Why
-Java can't smash its stack, but deep recursion on attacker-shaped input throws `StackOverflowError` — an `Error`, often not caught, which can kill the thread (related to CWE-674).
+Java can't smash its stack, but deep recursion on attacker-shaped input throws `StackOverflowError` — an `Error`, so a `catch (Exception e)` doesn't see it, and it can kill the thread (related to CWE-674).
 
 ## Fix
 Use iteration with an explicit depth limit. Jackson 2.15+ also caps nesting depth by default (`StreamReadConstraints`) — keep that limit low.

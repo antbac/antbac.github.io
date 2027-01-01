@@ -8,6 +8,10 @@
   https://docs.microsoft.com/en-us/security-updates/securitybulletins/2002/ms02-039  (published 24 July 2002)
   https://groups.google.com/g/golang-dev/c/frczlF8OFQ0  (Go 1.18.4/1.17.12: stack exhaustion fixes, CVE-2022-1962 go/parser, CVE-2022-30633 encoding/xml)
   Go stack limit behaviour (1 GB on 64-bit, fatal error, not recoverable) checked with Go 1.24.7.
+  https://www.oreilly.com/library/view/the-database-hackers/9780764578014/ch022-sec002.html  (first byte 0x04, rest of the packet copied into a registry key name without a length check; seen in search results only)
+  https://www.theregister.com/2003/01/27/atms_isps_hit_by_slammer/  (most of Bank of America's 13,000 ATMs, citing the Washington Post; service back that evening; seen in search results only)
+  Checked with gcc 13.3 on x86-64 Linux at -O0: 300 bytes into buf[128] as in the walk-through run a function of the attacker's choice without a canary, and end in "stack smashing detected" with -fstack-protector-strong. The signed-length quiz question did the same in 5 of 6 runs (in the sixth, recv refused the size).
+  Python 3.13: the depth() example raises RecursionError at 500 nested levels (7.5 KB of JSON). Node: the countNodes() example overflows at 2,700 levels (40 KB).
 -->
 # CWE-121
 order: 14
@@ -16,45 +20,61 @@ short: Stack-based Buffer Overflow
 category: Memory Safety
 
 ## Summary
-A local array, which lives on the stack, gets written past its end. The stack is a dangerous place to overflow because of who lives next door. Each function call gets a *stack frame* holding its local variables and, just beyond them, the *return address*: the note saying "when you're done, continue from here". Overflow a local buffer and you write straight toward that note. Think of a sat-nav whose "home" address can be edited by anyone in the back seat.
+A function has a small array among its local variables, and the program writes more into it than fits. What makes this one famous is the neighbour it tramples.
 
-Walk-through: a server declares `char buf[128]`, reads a 4-byte length field from the client, then reads that many bytes into `buf`. The attacker claims 300 bytes and sends them. Bytes 1 to 128 fill the buffer as intended. The rest overwrite saved registers and then the return address, with a value the attacker chose. When the function finishes, it doesn't go back to its caller; it goes wherever the attacker pointed it. The server asked the client "how big is your message?" and believed the answer.
+Calling a function is like a cookbook that says "make the sauce on page 90, then come back to page 12". The program has to remember the "page 12" part, and it jots it down on the *stack*: the scratch paper where each function call keeps its local variables. That note is called the *return address*, and it usually sits a little way past the function's local arrays. Write too much into an array, and you scribble over the note. Now it says "come back to page 666", and the computer, being an obedient cook, goes there.
 
-Java, C#, Go, Python and JavaScript check array bounds, so in those languages the stack risk is running *out* of it instead: recursing through attacker-nested input like `[[[[[…]]]]]` until the program throws `StackOverflowError` or `RecursionError` (closely related to CWE-674). Go is the harshest: its stacks grow up to 1 GB, and then the whole process dies with `fatal error: stack overflow`, which no `recover()` can catch.
+Walk-through: a server has `char buf[128]`. A client first sends a 4-byte length, then the message itself. An honest client says "5" and sends `hello`. The attacker says "300" and sends 300 bytes. The first 128 fill `buf`. The rest carry on past its end, over other saved values and over the return address, which now holds a number the attacker picked. Nothing looks wrong yet. Then the function finishes, reads its note, and jumps to the attacker's page. The server's mistake was asking a stranger "how much should I write into my own 128-byte array?" and accepting the answer.
+
+Java, C#, Go, Python and JavaScript check array bounds, so their normal code can't scribble over the note. They can still run *out* of scratch paper. A function that calls itself once per nested `[` uses a little more stack for every level, and an attacker can type `[` all day. That bug is a close relative (CWE-674, uncontrolled recursion), and it's what the examples in those languages show. Go's version is the harshest: no `recover()` can save the process.
 
 ## Impact
-This is the classic route from "bad input" to "attacker's code runs". Modern defences (stack canaries, non-executable stacks, address randomization) make exploitation harder, but attackers chain around them by reusing code already in the program, and even a blocked exploit still crashes the service. In January 2003 the SQL Slammer worm fit its entire attack, all 376 bytes of it, into a single UDP packet sent to port 1434. That's less text than this paragraph. The packet overflowed a buffer in Microsoft SQL Server's Resolution Service (CERT classed it as a stack buffer overflow), and the worm then fired copies at random addresses as fast as the network allowed. Its population doubled about every 8.5 seconds: within ten minutes it had reached more than 90% of the vulnerable machines, at least 75,000 hosts in all. The patch (MS02-039) had been available since July 2002: six months of "we'll install it next maintenance window".
+This is the classic route from "bad input" to "the attacker's code is running". Modern defences make it harder: a *canary* (a secret value in front of the return address, checked before returning), a stack that can't be executed, and randomized memory addresses. Determined attackers work around them, for example by jumping into code the program already contains. And a blocked attack still crashes the service.
+
+A real incident: the **SQL Slammer** worm of January 2003. Microsoft SQL Server listened on UDP port 1434 for small questions about its database instances. If a packet started with the byte `0x04`, the server copied the rest into a fixed-size buffer on the stack, without checking the length. Slammer sent a longer "question" that replaced the return address and contained the worm itself. The whole worm was 376 bytes, which is shorter than this paragraph.
+
+Each infected server then fired copies at random addresses as fast as its network allowed. The worm doubled about every 8.5 seconds, and within ten minutes it had hit more than 90% of the vulnerable machines, at least 75,000 in all. Most of Bank of America's 13,000 cash machines couldn't serve customers that day. The patch (MS02-039) had been out for six months, no doubt patiently waiting for the next maintenance window.
 
 ## Prevention
-- Check every length against the size of the local array before writing, and never let a length field from the network decide how much to copy.
-- Prefer types that know their size: `std::string`, `std::vector`, `std::array` with `.at()`. In C#, assign `stackalloc` to a `Span<T>` so indexing stays bounds-checked.
-- Don't size `alloca` or variable-length arrays from attacker input.
-- Compile with `-fstack-protector-strong` and `_FORTIFY_SOURCE`, and keep NX and ASLR enabled. They make exploitation harder but don't fix the bug.
-- In memory-safe languages, walk untrusted nested data iteratively, or pass a depth counter and reject anything deeper than a real document would ever be. Standard libraries get this wrong too: in July 2022 Go 1.18.4 fixed stack exhaustion in `go/parser` (CVE-2022-1962) and `encoding/xml` (CVE-2022-30633), among others.
+- Compare every length with the size of the local array *before* writing. A length field from the network is a claim, not a fact.
+- Keep lengths unsigned (`size_t`, `uint32_t`). A signed `-1` passes a "not too big" check, then turns into an enormous size.
+- Prefer types that know their own size: `std::string`, `std::vector`, or `std::array` with `.at()`. In C#, assign `stackalloc` to a `Span<T>`, so indexing stays bounds-checked.
+- Don't let input decide the size of `alloca` or a variable-length array.
+- Keep the safety nets on: `-fstack-protector-strong`, `_FORTIFY_SOURCE`, a non-executable stack (NX) and ASLR. They're seat belts, not brakes: they soften the crash but don't fix the bug.
+- In every language, put a limit on recursion over untrusted data: pass a depth counter, or use a loop with your own stack, and reject anything deeper than a real document would be. Even standard libraries forget: Go 1.18.4 (July 2022) had to fix this in `go/parser` (CVE-2022-1962) and `encoding/xml` (CVE-2022-30633).
 
 ## Quiz
-Q: The binary is compiled with stack canaries. Is the stack overflow fixed?
+Q: Why does overflowing a *stack* buffer so often let an attacker run code?
+- [x] The address the function will return to is stored on the stack too, just past its local variables
+- [ ] Memory on the stack is executable by default on modern systems
+- [ ] Stack buffers are bigger than heap buffers, so more attacker data fits
+- [ ] The stack belongs to the operating system, so the attacker's code runs as administrator
+> Change the return address and the function "returns" wherever the attacker likes. Modern systems mark the stack as non-executable, which is why attackers often jump into the program's existing code instead (return-oriented programming). The size of the buffer doesn't matter, only what sits next to it. And the stack belongs to your program: hijacked code runs with that program's rights, no more and no less.
+
+Q: The program is compiled with stack canaries. Is the overflow fixed?
 - [ ] Yes: the canary blocks writes past the end of the buffer
 - [ ] Yes, as long as ASLR is enabled too
-- [x] No: the overflow still happens; the canary only detects it when the function returns, and aborts
+- [x] No: the write still happens, and the canary only raises the alarm when the function returns
 - [ ] No, because canaries only protect heap memory
-> A canary is a secret value placed between the local variables and the return address and checked just before the function returns. If it changed, the program aborts, which turns code execution into a crash (still a denial of service). It doesn't stop the write, it can't protect other locals that are used before the check (such as a function pointer), and an attacker who leaks the canary can write it back unchanged. ASLR adds a separate hurdle but doesn't remove the bug, and canaries protect the stack, not the heap.
+> The canary sits in front of the return address. If it has changed when the function is about to return, the program aborts, so a takeover becomes a crash, which still takes your service down. It's the dead canary in the mine: useful news, but the gas is already there. An attacker who can leak its value can also write it back unchanged. ASLR is one more hurdle, not a fix. And canaries guard the stack, not the heap.
 
-Q: Why does overflowing a *stack* buffer so often lead to code execution?
-- [x] The function's return address is stored in the same stack frame, just past its local variables
-- [ ] Stack memory is executable by default on modern systems
-- [ ] Stack buffers are larger than heap buffers, so more data fits in the overflow
-> Overwrite the saved return address and the function "returns" wherever the attacker likes. Modern systems actually mark the stack non-executable (NX), which is why attackers now jump into existing code instead (return-oriented programming). Buffer size is irrelevant: what matters is what sits next to the buffer.
+Q: A teammate adds a length check: `int len = ntohl(net_len); if (len > 128) return; recv(fd, buf, len, 0);` with `char buf[128]`. Is it safe now?
+- [ ] Yes: nothing longer than 128 can get past the `if`
+- [ ] No: it should be `len >= 128`, to leave room for a terminator
+- [ ] Yes, because `recv` refuses to write more than `buf` can hold
+- [x] No: the client can send `0xFFFFFFFF`, which becomes `-1`, passes the check and then turns into a gigantic size
+> `-1 > 128` is false, so the check waves it through. `recv` takes an *unsigned* size, where `-1` becomes the largest number there is, so it will usually copy everything the attacker sends. Use `uint32_t len` and the same `if` works. Exactly 128 raw bytes do fit, and no terminator is involved because `recv` doesn't add one. And `recv` can't protect `buf`: it only gets a pointer and the size you claim.
 
-Q: A Python API recursively walks user-supplied JSON. What's its version of a stack overflow?
+Q: A Python API walks user-supplied JSON with a function that calls itself for each nested level. What is its version of this bug?
 - [ ] A long string can overwrite the interpreter's return address
-- [x] A deeply nested document like `[[[[…]]]]` exceeds the recursion limit and raises `RecursionError`, crashing the request
+- [x] A deeply nested document hits the recursion limit, and the request dies with `RecursionError`
 - [ ] None: Python grows the stack as much as needed
-> Python checks bounds, so there's no stack smashing. But its default recursion limit is about 1,000 frames, and a document nested a few thousand levels deep is only a few kilobytes. Repeat that request and workers keep failing: a denial of service. Walk the structure iteratively and reject anything deeper than a real document would ever be.
+- [ ] None: JSON doesn't allow more than 100 nested levels
+> Python checks bounds, so nobody gets to edit the return address. But its default limit is about 1,000 nested calls, and a document that exceeds it is only a few kilobytes. Sending it over and over is a cheap way to cause errors. The JSON standard sets no fixed depth, so the limit has to come from you: count levels, and reject documents deeper than any real one.
 
-Q: A Go HTTP handler parses user-supplied filter expressions recursively, one call per `(`. Someone POSTs 6 MB of `(`. What happens?
+Q: A Go HTTP handler parses search filters recursively, one call per `(`. Someone POSTs 6 MB of `(`. What happens?
 - [ ] Only that request fails: `net/http` recovers panics in handlers and keeps serving
 - [ ] Nothing: Go stacks grow on demand, so recursion can't run out
+- [x] The stack hits Go's 1 GB limit, and the runtime kills the whole server with `fatal error: stack overflow`
 - [ ] The parser overwrites its return address and runs the attacker's code
-- [x] The goroutine's stack hits Go's 1 GB limit and the runtime kills the whole server with `fatal error: stack overflow`
-> Go stacks do grow, but only up to a maximum (1 GB on 64-bit), and a few million nested calls reach it. That isn't a panic but a fatal runtime error, so neither `recover()` nor `net/http`'s per-request recovery can catch it: every user is disconnected, and the attacker can repeat it after each restart. There's no memory corruption, because Go checks bounds. Pass a depth counter and reject deep nesting, and cap the request body size.
+> Go stacks do grow, but only up to a maximum (1 GB on 64-bit systems), and a few million nested calls get there. The result isn't a panic but a fatal error, so neither `recover()` nor `net/http` can catch it. Every user is disconnected, and the attacker can do it again after the restart. Nothing gets hijacked, because Go checks bounds. Count the depth, and cap the size of the request body.

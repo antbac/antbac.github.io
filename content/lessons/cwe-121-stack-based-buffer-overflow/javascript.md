@@ -36,7 +36,7 @@ app.post("/tree", express.json({ limit: "100kb" }), (req, res) => {
 ```
 
 ## Why
-JS has no stack buffers to smash, but deep recursion on attacker-shaped data throws `RangeError: Maximum call stack size exceeded`, which can crash workers (closely related to CWE-674).
+JS has no stack buffers to smash, but deep recursion on attacker-shaped data throws `RangeError: Maximum call stack size exceeded`. A few thousand nested `children` do it, in a body of about 40 KB, well within Express's default limit of 100 KB. In a route like this one, Express turns the error into a 500. In a queue worker or a timer callback, where nothing catches it, it ends the whole Node process. (Closely related to CWE-674, uncontrolled recursion.)
 
 ## Fix
 Walk untrusted structures iteratively with a depth limit, and cap the request body size.

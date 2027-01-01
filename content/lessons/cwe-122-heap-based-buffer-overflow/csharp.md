@@ -28,4 +28,4 @@ public static IntPtr ToNativeUtf8(string s)
 The native heap block is exactly `bytes.Length` long, but the terminator is written at index `bytes.Length` — one byte past it. Off-by-one heap overflows corrupt allocator metadata.
 
 ## Fix
-Use the framework's marshalling helpers, or include the terminator in the size calculation.
+Use the framework's marshalling helpers, or include the terminator in the size calculation. Release the block with the matching function: `Marshal.FreeCoTaskMem` for `StringToCoTaskMemUTF8`, `Marshal.FreeHGlobal` for `AllocHGlobal`.

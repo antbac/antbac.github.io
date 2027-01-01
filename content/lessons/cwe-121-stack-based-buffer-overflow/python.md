@@ -25,7 +25,7 @@ def depth(root: dict) -> int:
 ```
 
 ## Why
-Python has no stack buffers to smash, but the call stack is still finite. A document nested a few thousand levels deep triggers `RecursionError` and crashes the request — a denial of service (closely related to CWE-674, uncontrolled recursion).
+Python has no stack buffers to smash, but the call stack is still finite. Every nested `children` list costs this function two calls, one for `depth` and one for the generator inside `max`, so about 500 levels use up Python's default limit of 1,000. That's under 8 KB of JSON for a `RecursionError` and a failed request (closely related to CWE-674, uncontrolled recursion).
 
 ## Fix
-Process attacker-shaped structures iteratively with an explicit, bounded stack, and reject inputs deeper than any legitimate document.
+Process attacker-shaped structures iteratively with an explicit, bounded stack, and reject inputs deeper than any legitimate document. `json.loads` has a limit of its own and raises `RecursionError` for extremely deep input before your code even runs, so catch that around the parsing and answer with a 400.
