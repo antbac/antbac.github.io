@@ -46,13 +46,13 @@ These apply to every file in `content/`; the build rejects what breaks them, unl
 
 - `` `inline code` ``, `**bold**`, `*italic*` and `[text](https://…)` links (absolute `http(s)` URLs only).
 - A blank line starts a new paragraph; other line breaks become spaces.
-- Nothing else: no lists, headings, quotes, tables, code blocks or images inside the text, no `_underscore_` emphasis and no HTML entities such as `&lt;` (type the character itself). HTML tags are not rejected, but they show up literally.
+- Nothing else: no lists, headings, quotes, tables, horizontal rules, code blocks or images inside the text, no `_underscore_` emphasis, no `~~strikethrough~~`, no `\*` backslash escapes, no bare URLs or `[text][1]` links, and no HTML entities such as `&lt;` (type the character itself). HTML tags are not rejected, but they show up literally.
 - In a link's URL, write `(` and `)` as `%28` and `%29`.
-- Close every `` ` `` and `**` in the paragraph that opens it, and don't put a bare `*` inside bold text (inside `` `code` `` it is fine).
+- Close every `` ` ``, `**` and `*` in the paragraph that opens it, and don't put a bare `*` inside bold text (inside `` `code` `` it is fine).
 
 `name`, `short`, `context` and the category hints are plain text; the build rejects inline code, bold and links in them.
 
-**Files** end with a single newline and have no trailing spaces or tabs; the repository's `.editorconfig` sets most editors up to do this for you. Line endings may be LF or CRLF. The build also rejects leftover merge conflict markers (`<<<<<<<`) and invisible characters such as non-breaking spaces, which tend to come along with pasted code.
+**Files** end with a single newline and have no trailing spaces or tabs; the repository's `.editorconfig` sets most editors up to do this for you. Line endings may be LF or CRLF. The build also rejects leftover merge conflict markers (`<<<<<<<`) and invisible characters such as non-breaking spaces, soft hyphens and control characters, which tend to come along with pasted code.
 
 **HTML comments** (`<!-- ... -->`) are stripped before parsing, so you can leave notes for other contributors anywhere outside a code block (every `lesson.md` keeps its sources in one at the top; see "Add a new weakness"). Inside a code block they would vanish from the example, so the build rejects them there, as it does a comment that is never closed.
 
@@ -112,7 +112,7 @@ Rules:
 - Indent code with spaces, except Go, which is indented with tabs as `gofmt` does (`TAB_INDENTED` in `scripts/lib/project.mjs`); the build rejects the other kind of indentation, which usually means code was pasted from somewhere else.
 - The marker is followed by one space, then the line as written. Use `>>> ` only in *Vulnerable* and `+++ ` only in *Secure*; the build rejects a marker in the wrong block or without its space.
 - The code must be syntactically complete. The build rejects a JavaScript example that Node can't parse (`import`, `export` and top-level `await` or `return` are fine), and warns about unbalanced brackets in the other languages (see `scripts/lib/syntax.mjs`). Nothing checks that the code compiles or runs.
-- *Vulnerable* and *Secure* contain only the one code block, and the two blocks must differ. Put explanations in *Why* and *Fix*.
+- *Vulnerable* and *Secure* contain only the one code block, which neither starts nor ends with a blank line, and the two blocks must differ. Put explanations in *Why* and *Fix*.
 - Open both code blocks with ```` ``` ```` followed by the language `id` (```` ```python ````, ```` ```javascript ````, …; plain-C examples in `cpp.md` may use ```` ```c ````, see `FENCE_ALIASES` in `scripts/lib/project.mjs`); the build rejects any other tag. The tag is for editors and GitHub's preview; the site's highlighting uses the language `id`. The highlighter knows `python`, `javascript`, `java`, `csharp`, `cpp`, `go`, `php`; add a keyword list for a new language in `assets/js/highlight.js` (the build warns if it is missing).
 
 Example section fields (lines directly under `# CWE-<id>`):
@@ -130,7 +130,7 @@ Create `content/languages/<id>.md` containing only front matter (the file name m
 
 The site picks the new language up from the content automatically (picker, tabs, progress table, About page). Three places outside `content/` name the languages by hand; the build warns when one is missing:
 
-- a keyword list in `KW` in `assets/js/highlight.js`, for syntax highlighting;
+- a keyword list in `KW` in `assets/js/highlight.js`, for syntax highlighting (if its line comments start with `#` instead of `//`, also add it to `hashComment` there, which the build doesn't check);
 - the `**Languages:**` line in `README.md`;
 - `<meta name="description">` in `index.html`.
 
@@ -194,13 +194,13 @@ Metadata lines directly under the heading:
 
 | Field | Required | Meaning |
 |---|---|---|
-| `order` | yes | Integer position of the lesson in the course; unique |
+| `order` | yes | Position of the lesson in the course: a positive whole number; unique |
 | `name` | yes | Official CWE name |
 | `short` | yes | Short title used on cards and tabs; unique across lessons (so is `name`) |
 | `category` | yes | Groups cards in the filter. Must be a category from `content/categories.md` (see "Categories"); the build rejects any other value |
 | `playground` | no | Payload lab id: `sqli`, `xss`, `path`, `cmd` or `ssrf` (see `window.SCAPlaygrounds` in `assets/js/playgrounds.js`) |
 
-Then the sections `## Summary`, `## Impact`, `## Prevention` (a `- ` bullet list, one line per bullet) and `## Quiz`, all required, each once, in that order.
+Then the sections `## Summary`, `## Impact`, `## Prevention` (a flat `- ` bullet list, one line per bullet) and `## Quiz`, all required, each once, in that order.
 
 The build rejects unknown field names and headings, and a field or heading given twice, so a typo or a copy-paste can't silently drop content.
 

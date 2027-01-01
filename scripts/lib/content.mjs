@@ -51,7 +51,7 @@ function checkWhitespace(file) {
 // conflict, which would be published as lesson text or code, and characters nobody can see in an
 // editor (often pasted along with code from a web page), which break code a learner copies.
 const CONFLICT = /^(?:(?:<{7}|>{7}|\|{7})(?: .*)?|={7})$/;
-const INVISIBLE = /[\u00a0\u200b\u202a-\u202e\u2060\u2066-\u2069\ufeff]/;
+const INVISIBLE = /[\u0000-\u0008\u000b-\u001f\u007f-\u00a0\u00ad\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/;
 function checkLeftovers(file) {
   const lines = fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n").split("\n");
   const conflict = lines.findIndex((l) => CONFLICT.test(l));
@@ -202,6 +202,8 @@ function extractCode(text, marker, file, where, langId) {
       err(file, `${where}: line ${lines.length} is indented with ${tabs ? "spaces" : "a tab"}; ${langId} code is indented with ${tabs ? "tabs (as gofmt does)" : "spaces"}`);
     }
   }
+  // Blank lines around the code would be shown, and numbered, as part of the example.
+  if (!lines[0].trim() || !lines[lines.length - 1].trim()) err(file, `${where}: the code block starts or ends with a blank line; remove it`);
   const code = lines.join("\n");
   // Exact for JavaScript, so an error; the bracket count used for other languages can be fooled by
   // unusual syntax or a deliberately partial snippet, so only a warning.
@@ -232,10 +234,8 @@ function checkKeys(s, allowedMeta, allowedSections, what) {
   }
 }
 
-function checkNumber(file, what, key, value, { integer = false } = {}) {
-  if (value === undefined || value === "") return;
-  const n = Number(value);
-  if (!Number.isFinite(n) || (integer && !Number.isInteger(n))) err(file, `${what}: "${key}" must be a${integer ? "n integer" : " number"}, got "${value}"`);
+function checkNumber(file, what, key, value) {
+  if (value && !Number.isFinite(Number(value))) err(file, `${what}: "${key}" must be a number, got "${value}"`);
 }
 
 // Prose fields are rendered by the tiny inline-Markdown renderer in assets/js/app.js
@@ -245,6 +245,10 @@ const UNSUPPORTED = [
   [/(?<!\w)(_{1,2})[^\s_](?:[^_]*[^\s_])?\1(?!\w)/, "use *italic* or **bold**, or put a name like __init__ in backticks"],
   [/!\[[^\]]*\]\(\)/, "images are not supported"],
   [/\[[^\]]+\]\s+\(https?:/, "a link has no space between ] and ("],
+  [/~~[^~\s][^~]*~~/, "strikethrough is not supported"],
+  [/\\[*_`[\]()#~\\-]/, "there are no backslash escapes; put the text in backticks"],
+  [/\[[^\]]+\]\[[^\]]*\]/, "write the URL in the link itself: [text](https://...)"],
+  [/(?<!\[)\bhttps?:\/\/\S*/, "a bare URL isn't clickable; use [text](https://...), or backticks for an example URL"],
   [/&(?:[a-z][a-z0-9]+|#\d+|#x[\da-f]+);/i, "type the character itself instead of an HTML entity"],
 ];
 function checkInline(file, where, text) {
@@ -266,13 +270,15 @@ function checkInline(file, where, text) {
       const m = text.match(pattern);
       if (m) err(file, `${where}: "${m[0].trim().slice(0, 40)}" would show literally on the site; ${advice}`);
     }
-    // Lists, headings, quotes, tables and code blocks: the renderer joins the lines of a paragraph.
-    const block = para.match(/^[ \t]*(?:[-*+] |\d{1,2}[.)] |#{1,6} |> |\||```).*$/m);
-    if (block) err(file, `${where}: lists, headings, quotes, tables and code blocks are not supported in text: ${block[0].trim().slice(0, 60)}`);
+    // Lists, headings, quotes, tables, rules and code blocks: the renderer joins the lines of a paragraph.
+    const block = para.match(/^[ \t]*(?:[-*+] |\d{1,2}[.)] |#{1,6} |> |\||```|([-*_])(?:[ \t]*\1){2,}[ \t]*$).*$/m);
+    if (block) err(file, `${where}: lists, headings, quotes, tables, horizontal rules and code blocks are not supported in text: ${block[0].trim().slice(0, 60)}`);
     // Whatever the rules above miss: run the site's renderer and look for markup it left as is.
     else if (renderInline && errors.length === reported) {
       const shown = renderInline(para).replace(/<code>.*?<\/code>/gs, "").replace(/<[^>]+>/g, "");
       if (/\*\*|`/.test(shown)) err(file, `${where}: ** or \` would show literally on the site (e.g. a * inside bold text): ${snippet}`);
+      // A * touching a word on one side only is italics that never close (or never open).
+      else if (/(?<!\S)\*(?=[^\s*])|(?<=[^\s*])\*(?!\S)/.test(shown)) err(file, `${where}: a single * would show literally on the site; close the *italic*, or put the * in backticks: ${snippet}`);
     }
   }
 }
@@ -284,6 +290,8 @@ function parseBullets(text, file, what) {
   const lines = text.split("\n").filter((l) => l.trim());
   for (const l of lines) {
     if (!/^\s*-\s+/.test(l)) err(file, `${what} Prevention: every line must be a "- " bullet (one line per bullet): ${l.trim().slice(0, 60)}`);
+    // The site shows one flat checklist, so a nested bullet would lose its level.
+    else if (/^\s/.test(l)) err(file, `${what} Prevention: nested bullets are not supported; start the line with "- ": ${l.trim().slice(0, 60)}`);
   }
   return lines.filter((l) => /^\s*-\s+/.test(l)).map((l) => l.replace(/^\s*-\s+/, "").trim());
 }
@@ -368,7 +376,8 @@ function buildCwe(s, file) {
   for (const k of CWE_SECTIONS) {
     if (!s.subs[k]) err(file, `CWE-${s.id} missing "## ${k}" section`);
   }
-  checkNumber(file, what, "order", s.meta.order, { integer: true });
+  // Plain digits only: scripts/new-lesson.mjs reads the same lines to find the next free position.
+  if (s.meta.order && !/^[1-9]\d*$/.test(s.meta.order)) err(file, `${what}: "order" must be a positive whole number, got "${s.meta.order}"`);
   if (s.meta.playground && PLAYGROUNDS && !PLAYGROUNDS.has(s.meta.playground)) {
     err(file, `${what}: unknown playground "${s.meta.playground}" (defined in assets/js/playgrounds.js: ${[...PLAYGROUNDS].join(", ")})`);
   }

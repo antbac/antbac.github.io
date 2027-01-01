@@ -19,6 +19,7 @@
 //     overwrites a file;
 //   - content.js and lessons checked out with CRLF line endings still pass `--check`;
 //   - inline() in assets/js/app.js renders the supported Markdown, and leaves `code` alone;
+//   - highlight() in assets/js/highlight.js shows the code of every example unaltered;
 //   - CONTRIBUTING.md documents exactly the fields, sections, payload lab ids and highlighter
 //     languages that build.mjs accepts (defined in scripts/lib/project.mjs) and assets/js/ defines;
 //   - the syntax check for examples covers every language and accepts valid code;
@@ -35,12 +36,14 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import vm from "node:vm";
 import { spawnSync } from "node:child_process";
 import * as project from "./lib/project.mjs";
 import { syntaxProblem } from "./lib/syntax.mjs";
 
 const { ROOT } = project;
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "sca-tooling-"));
+process.on("exit", () => fs.rmSync(TMP, { recursive: true, force: true })); // also when a check throws
 // Everything build.mjs and new-lesson.mjs read or write.
 for (const p of ["scripts", "content", "assets", "README.md", "index.html"]) {
   fs.cpSync(path.join(ROOT, p), path.join(TMP, p), { recursive: true });
@@ -107,9 +110,11 @@ const BROKEN = [
   ["missing required field", `${L}/lesson.md`, sub(/^name:.*\n/m, ""), `missing "name"`],
   ["category not in categories.md", `${L}/lesson.md`, sub("category: Injection", "category: Injections"), "unknown category"],
   ["unknown playground", `${L}/lesson.md`, sub("playground: sqli", "playground: sql"), "unknown playground"],
-  ["non-integer order", `${L}/lesson.md`, sub(/^order: .*$/m, "order: 2.5"), "must be an integer"],
+  ["non-integer order", `${L}/lesson.md`, sub(/^order: .*$/m, "order: 2.5"), `"order" must be a positive whole number`],
+  ["order new-lesson.mjs can't read", `${L}/lesson.md`, sub(/^order: .*$/m, "order: 0x40"), `"order" must be a positive whole number`],
   ["duplicate order", `${L}/lesson.md`, sub(/^order: .*$/m, "order: 1"), "share order 1"],
   ["Prevention line that isn't a bullet", `${L}/lesson.md`, sub("## Prevention\n", "## Prevention\nnot a bullet\n"), `must be a "- " bullet`],
+  ["nested Prevention bullet", `${L}/lesson.md`, sub(/(## Prevention\n- .*\n)/, "$1  - a detail\n"), "nested bullets are not supported"],
   ["malformed quiz option", `${L}/lesson.md`, sub("- [ ] ", "-[ ] "), "quiz: unrecognized line"],
   ["two correct quiz answers", `${L}/lesson.md`, sub("- [ ] ", "- [x] "), "more than one answer"],
   ["duplicate quiz option", `${L}/lesson.md`, sub(/^(- \[ \] .*)$/m, "$1\n$1"), "lists the option"],
@@ -154,6 +159,15 @@ const BROKEN = [
   ["image", `${L}/lesson.md`, sub("## Impact\n", "## Impact\nSee ![a](https://x.test/a.png).\n\n"), "images are not supported"],
   ["space inside a link", `${L}/lesson.md`, sub("## Impact\n", "## Impact\nSee [a] (https://x.test/).\n\n"), "a link has no space between"],
   ["HTML entity in text", `${L}/lesson.md`, sub("## Impact\n", "## Impact\nA &lt;b&gt; tag.\n\n"), `"&lt;" would show literally`],
+  ["strikethrough", `${L}/lesson.md`, sub("## Impact\n", "## Impact\nThis is ~~old~~ new.\n\n"), `strikethrough is not supported`],
+  ["backslash escape", `${L}/lesson.md`, sub("## Impact\n", "## Impact\nNot \\*italic\\*.\n\n"), `there are no backslash escapes`],
+  ["reference link", `${L}/lesson.md`, sub("## Impact\n", "## Impact\nSee [a][1].\n\n"), `write the URL in the link itself`],
+  ["bare URL", `${L}/lesson.md`, sub("## Impact\n", "## Impact\nSee https://x.test/a for more.\n\n"), `a bare URL isn't clickable`],
+  ["italics that are never closed", `${L}/lesson.md`, sub("## Impact\n", "## Impact\nThis is *odd text.\n\n"), `a single * would show literally`],
+  ["horizontal rule in a text section", `${L}/lesson.md`, sub("## Impact\n", "## Impact\n---\n\n"), `are not supported in text: ---`],
+  ["soft hyphen", `${L}/lesson.md`, sub("## Impact\n", "## Impact\nAn in\u00adput.\n\n"), "invisible character (U+00AD)"],
+  ["control character in code", `${L}/python.md`, sub(/^>>> /m, ">>> \u0007"), "invisible character (U+0007)"],
+  ["blank line at the start of a code block", `${L}/python.md`, sub("```python\n", "```python\n\n"), "starts or ends with a blank line"],
 ];
 
 const before = readTmp(OUT);
@@ -296,7 +310,7 @@ for (const [name, files, expected] of WARNINGS) {
 // Text that looks like the unsupported Markdown above but is fine.
 {
   const original = readTmp(`${L}/lesson.md`);
-  fs.writeFileSync(tmp(`${L}/lesson.md`), sub("## Impact\n", "## Impact\nA snake_case_name, `__init__`, `&lt;`, R&D; [a](https://x.test/_b_?c=1&lt=2) and [b](https://x.test/A_%28b%29).\n\n")(original));
+  fs.writeFileSync(tmp(`${L}/lesson.md`), sub("## Impact\n", "## Impact\nA snake_case_name, 2 * 3, `~~x~~`, `https://x.test/`, [https://x.test](https://x.test), `C:\\*`, `__init__`, `&lt;`, R&D; [a](https://x.test/_b_?c=1&lt=2) and [b](https://x.test/A_%28b%29).\n\n")(original));
   const r = run("build.mjs");
   fs.writeFileSync(tmp(`${L}/lesson.md`), original);
   fs.writeFileSync(tmp(OUT), before);
@@ -368,6 +382,24 @@ for (const [name, files, expected] of WARNINGS) {
     ["**Several `.*` in a row**", "<strong>Several <code>.*</code> in a row</strong>"],
     ["`*a*` 2 * 3 * 4", "<code>*a*</code> 2 * 3 * 4"],
   ] : []) check(`inline() renders ${text}`, inline(text) === html, `expected ${html}\ngot      ${inline(text)}`);
+}
+
+// ---------- The site's syntax highlighter ----------
+// highlight() in assets/js/highlight.js only adds colors. A slip in one of its patterns could drop,
+// repeat or fail to escape characters in the code learners read, so for every example the text that is
+// left without the color tags must be the example itself, and no other tag may appear.
+{
+  const window = {};
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, "assets/js/highlight.js"), "utf8"), { window });
+  const ENTITIES = { lt: "<", gt: ">", quot: '"', "#39": "'", amp: "&" };
+  const shown = (html) => html.replace(/<span class="tok-[a-z]+">|<\/span>/g, "").replace(/&(lt|gt|quot|#39|amp);|[<>&]/g, (m, e) => (e ? ENTITIES[e] : "(unescaped)"));
+  const data = JSON.parse(before.replace(/^[^\n]*\nwindow\.SCA_CONTENT = /, "").replace(/;\n$/, ""));
+  for (const l of data.languages) {
+    const altered = Object.entries(l.examples).flatMap(([id, ex]) => ["vulnerable", "secure"]
+      .filter((k) => window.SCAHighlight.highlight(ex[k].code, l.id).map(shown).join("\n") !== ex[k].code)
+      .map((k) => `CWE-${id} ${k}`));
+    check(`highlight() shows every ${l.id} example unaltered`, !altered.length, altered.join(", "));
+  }
 }
 
 // ---------- The syntax check for examples (scripts/lib/syntax.mjs) ----------
@@ -533,7 +565,6 @@ for (const doc of ["README.md", "CONTRIBUTING.md"]) {
   check("serve.mjs rejects an invalid port", badPort.code === 2 && badPort.out.includes("is not a port number"), badPort.out);
 }
 
-fs.rmSync(TMP, { recursive: true, force: true });
 if (failures.length) {
   for (const f of failures) console.error("FAIL:", f);
   console.error(`\n${failures.length} of ${failures.length + passed} checks failed.`);
