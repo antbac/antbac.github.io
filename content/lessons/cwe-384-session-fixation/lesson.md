@@ -13,6 +13,12 @@
   https://github.com/alexedwards/scs#preventing-session-fixation (RenewToken)
   https://github.com/drogonframework/drogon/blob/master/lib/inc/drogon/Session.h (Session::changeSessionIdToClient)
   https://learn.microsoft.com/en-us/aspnet/core/fundamentals/app-state (ASP.NET Core session is not for authentication; its cookie is separate)
+  Sources for the incident in Impact (OAuth 1.0, April 2009; confirmed through search results, the pages themselves could not be opened from the build environment):
+  https://oauth.net/advisories/2009-1/ (the advisory; quoted by the next two)
+  https://www.cgisecurity.com/2009/04/oauth-session-fixation-security-flaw-discovered.html (the attacker saves the authorization URI with the request token, the victim clicks it and lands on the provider's genuine approval page)
+  https://isc.sans.edu/diary/6244 (the attacker completes the flow with the approved token; access may be persistent)
+  https://techcrunch.com/2009/04/22/twitter-oauth-temporarily-disabled-leaves-developers-hanging/ and https://blog.twitter.com/2009/whats-deal-oauth (Twitter switched OAuth off; Yahoo and others made similar decisions)
+  https://cwiki.apache.org/confluence/spaces/SHINDIG/pages/115928/OAuthSessionFixationAttack (1.0 obsoleted by 1.0 Revision A on 24 June 2009)
   Recent CVEs found while searching (Dec 2026, read from CVE aggregator summaries): CVE-2026-9507 (osTicket: OSTSESSID stays active after login),
   CVE-2026-86688 (ash_authentication: session ID not renewed on sign-in), CVE-2026-48545 (Gradio: cookie injection enabling cross-Space session fixation),
   CVE-2026-141330 (oPodSync <= 0.6.0: login.php accepts an attacker-supplied session token).
@@ -27,16 +33,26 @@ short: Session Fixation
 category: Access Control
 
 ## Summary
-After you log in, a website remembers you with a **session ID**: a long random value in a cookie that the browser sends with every request. Whoever presents that ID *is* you, as far as the server is concerned. Session fixation is when the server lets the session ID that existed *before* login carry on being the ID *after* login. If an attacker can choose or learn that pre-login ID, they don't need to steal your cookie later: they already have it, because they gave it to you.
+You arrive at a hotel, and a friendly stranger in the lobby hands you a key card: "Here, take this one." At the desk, the receptionist checks your passport with great care. Then, instead of cutting a new card, they activate the one already in your hand. You go up to your room, pleased with the security. The stranger, who kept a copy of the card, follows a few minutes later.
 
-A walk-through: a shop hands every visitor an anonymous session so they can fill a basket. The attacker visits first and gets session ID `a1b2c3`. They then get the victim's browser to use that same ID, for example with a link that carries it in the URL (`https://shop.example/;jsessionid=a1b2c3`), a page on a sibling subdomain that sets a cookie for the parent domain, or a few seconds at a shared or kiosk computer. The victim logs in normally, with their real password and even with a second factor. The login handler writes `user_id = 42` into the *existing* session and keeps the ID. The attacker now sends a request with cookie `a1b2c3` and is logged in as the victim.
+On a website, the key card is the **session ID**: a long random value in a cookie that the browser sends with every request. Whoever presents that ID *is* you, as far as the server is concerned. Many sites hand one out before you log in, for example to remember your basket. *Session fixation* is when the ID from before login is still your ID after login. The attacker doesn't need to steal your cookie, because they are the one who gave it to you.
 
-The bug is easy to write because it is the absence of one line. Code that does `session["user_id"] = user.id` after checking a password looks complete, works in every test, and stays vulnerable. Frameworks with built-in login helpers give you a fresh identifier at login: Django's `login()` and Spring Security rotate the session ID, and ASP.NET Core's cookie sign-in issues a new authentication cookie; the bug appears when a developer stores the user in the session by hand, writes a custom login endpoint, or turns the protection off. Session fixation also covers any other privilege change: elevating to admin, finishing a second factor, or "sudo mode" before a sensitive action should get a fresh ID too.
+Walk-through: Mallory opens a shop's website and, like every visitor, gets an anonymous session, `a1b2c3`. Next, she gets Ann's browser to use that same ID. If the shop accepts IDs in the URL, a link will do: `https://shop.example/;jsessionid=a1b2c3`. Otherwise she might set the cookie from a sibling subdomain she controls, or spend ten seconds at a shared computer before Ann sits down.
+
+Ann now logs in on the real site, with her real password and even a code from her phone. The server looks up session `a1b2c3` and writes `user_id = 42` into it. Mallory reloads the page she opened earlier, still sending `a1b2c3`, and the shop greets her: "Welcome back, Ann!"
+
+The bug is easy to miss because it is a line that *isn't there*. Code that checks the password and then does `session["user_id"] = user.id` looks finished and passes every test. What's missing is the new key card: a fresh ID, with the old one cancelled.
+
+Login helpers built into frameworks usually take care of this. Django's `login()` and Spring Security change the session ID, and ASP.NET Core's cookie sign-in issues a new authentication cookie. The bug creeps in when someone writes the login by hand or turns that protection off. And login isn't the only such moment: a session that becomes an admin session, or passes a second factor, needs a fresh ID too.
 
 ## Impact
-Full account takeover with no password, no phishing page and no malware: the victim logs in on the real site and the attacker rides along in the same session for as long as it stays valid. Because the attacker never touches the credentials, multi-factor authentication, password managers and breach monitoring don't help. If the victim is an administrator, the attacker gets the admin session.
+Full account takeover, without a stolen password, a fake login page or malware. The victim logs in on the real site, and the attacker rides along for as long as the session lasts. Strong passwords and multi-factor authentication don't help, because the victim does all of that *for* the attacker. If the victim is an administrator, so is the attacker.
 
-The attack was named in 2002 (Mitja Kolšek, ACROS Security) and still turns up regularly. In 2026 alone, advisories for missing session-ID renewal on login were published for osTicket (CVE-2026-9507: the `OSTSESSID` cookie stayed valid after login), the Elixir library ash_authentication (CVE-2026-86688: the session was not renewed on sign-in) and a range of smaller web applications. Fixation doesn't only happen at login, either: in Gradio (CVE-2026-48545) a reverse-proxy endpoint shared one HTTP client, and so one cookie jar, between all users, so a cookie set by a malicious Space was replayed in everyone's later requests to other Spaces.
+A real incident shows that even experts miss it, because this time the bug was in a standard. OAuth 1.0 lets you give an app access to your account on another site without handing over your password. In **April 2009** it turned out that an attacker could start that process in an app, stop halfway, and send the half-finished approval link to a victim. The link led to the provider's genuine approval page, so there was nothing suspicious to spot. When the victim clicked "Allow", the approval was attached to the process the *attacker* had started. The attacker finished it, and their account in the app was now connected to the victim's data.
+
+Twitter switched its OAuth support off while the problem was being sorted out, and Yahoo and others made similar decisions. The fix was a revised protocol, OAuth 1.0a, published that June. It adds a secret code that is issued at the moment of approval and is needed to finish. In other words: a new key card, cut *after* the passport check.
+
+The ordinary version is still around as well. In 2026, advisories for not renewing the session at login were published for the help-desk system osTicket (CVE-2026-9507) and the Elixir login library ash_authentication (CVE-2026-86688).
 
 ## Prevention
 - Issue a **new session ID at login**, and keep the old one from working: Django `login()` (or `request.session.cycle_key()`), Express `req.session.regenerate()`, Servlet `request.changeSessionId()`, scs `RenewToken()`, Drogon `changeSessionIdToClient()`. Do it before you store the user in the session.
@@ -48,30 +64,43 @@ The attack was named in 2002 (Mitja Kolšek, ACROS Security) and still turns up 
 
 ## Quiz
 Q: What makes session fixation different from stealing a session cookie?
-- [ ] The attacker guesses the session ID by brute force
-- [x] The attacker gets the victim to use a session ID the attacker already knows, and the server keeps that ID after the victim logs in
+- [ ] The attacker guesses the session ID by trying millions of them
+- [x] The attacker knows the session ID before the victim logs in, and the server keeps using it afterwards
 - [ ] The attacker reads the cookie with JavaScript through an XSS bug
-> In fixation the attacker never needs to read the victim's cookie: they choose or obtain it beforehand. The server's mistake is letting a pre-login ID become an authenticated one.
+- [ ] The attacker intercepts the cookie on an open Wi-Fi network
+> The other three all try to get hold of an ID that belongs to the victim. In fixation it goes the other way: the attacker supplies the ID, then waits for the victim to log in with it. The server's mistake is letting an ID from before login become a logged-in one.
 
 Q: A login handler checks the password and then runs `session["user_id"] = user.id`. What is missing?
 - [ ] Hashing the user ID before storing it
-- [ ] Setting the session to expire after 30 minutes
-- [x] Rotating the session ID (creating a new one and discarding the old) before storing the user
-> Without a new ID, whoever knew the pre-login session ID now holds a logged-in session. Rotate first, then store the user, or use the framework's login helper, which does both.
+- [ ] Making the session expire after 30 minutes
+- [ ] Encrypting the session cookie
+- [x] Replacing the session ID with a new one, and cancelling the old, before storing the user
+> Without a new ID, whoever knew the old one now holds a logged-in session. The user ID is stored on the server, so hashing it protects nothing. An expiry time only limits how long the attacker can stay. An encrypted cookie still works when it's copied: the attacker sends back the same encrypted value.
+
+Q: "Our session IDs are 256 bits of pure randomness, so nobody can guess one. We're safe from fixation." What's wrong with that?
+- [x] The attacker doesn't guess an ID: the site gives them one when they visit
+- [ ] 256 bits is too short, and it should be at least 512
+- [ ] Nothing, as long as the IDs come from a cryptographically secure generator
+- [ ] Random IDs are only safe if they are also hashed in the database
+> Secure random IDs are necessary, but they stop *guessing*. Here the attacker simply asks for an ID, as any visitor can, and plants it in the victim's browser. Longer IDs don't change that. Hashing them in the database helps if the database leaks, which isn't this attack.
 
 Q: The victim logs in with a password and a one-time code from an authenticator app. Does that stop a session fixation attack?
 - [ ] Yes, the attacker doesn't have the second factor
-- [x] No, the attacker never logs in themselves; they reuse the session the victim authenticated
-> MFA protects the login step. Fixation skips it: the victim completes every factor, and the server marks the attacker-known session as authenticated.
+- [ ] Yes, but only if the code is different every time
+- [x] No, the attacker never logs in: they use the session that the victim logged in with
+- [ ] No, because the attacker can read the code from the session
+> A second factor protects the login step, and the attacker skips that step. The victim enters every code correctly, and the server then marks the session as logged in, for everyone who knows its ID. Whether the codes change, or can be read, makes no difference.
 
 Q: Which cookie setting stops a page on `blog.example.com` from planting a session cookie for `shop.example.com`?
 - [ ] `HttpOnly`
-- [ ] `SameSite=Lax`
-- [x] Naming the cookie with the `__Host-` prefix
-> A `__Host-` cookie must be `Secure`, have `Path=/` and no `Domain` attribute, so only the exact host can set it. `HttpOnly` only hides the cookie from JavaScript, and `SameSite` controls when the cookie is sent, not who can set it.
+- [x] A cookie name that starts with `__Host-`
+- [ ] `SameSite=Strict`
+- [ ] `Secure`
+> Browsers only accept a `__Host-` cookie if it is `Secure`, has `Path=/` and has no `Domain`, so only the host itself can set it. `HttpOnly` hides a cookie from JavaScript, and `SameSite` controls when it is *sent*, not who may set it. `Secure` alone doesn't help, because the blog can use HTTPS too.
 
-Q: Besides login, when else should an application issue a new session ID?
+Q: Besides login, when should an application issue a new session ID?
+- [ ] Never: once at login is enough
 - [ ] On every single request
-- [x] On any privilege change, such as becoming an admin or completing a second factor, and the session should be destroyed on logout
 - [ ] Only when the user changes their password
-> Any moment the session gains power is a moment a known pre-change ID becomes valuable. Rotating on every request isn't required, and it can break parallel requests that still carry the previous ID.
+- [x] Whenever the session gains power, such as entering admin mode or passing a second factor
+> Each time a session becomes more powerful, an ID that someone already knew becomes more valuable. A password change is a good moment too, but not the only one. Changing the ID on every request isn't required, and it can break parallel requests that still carry the previous one. On logout, destroy the session entirely.

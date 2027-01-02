@@ -17,14 +17,24 @@ short: Mass Assignment
 category: Access Control
 
 ## Summary
-Also called *mass assignment*, *autobinding* or *object injection*. To save typing, the code copies every field of the incoming request onto a model object and saves it: `setattr` in a loop, `Object.assign(user, req.body)`, or a framework binding the request straight to a database entity. It's a restaurant where you order from the menu, but the kitchen cooks whatever is written on the ticket. Most customers order soup. One writes "lobster, on the house".
+A restaurant lets customers fill in their own order ticket, and the kitchen cooks whatever the ticket says. Most people write "soup". One writes "lobster, on the house". The kitchen has no reason to object: lobster is a real dish, and the ticket is filled in very neatly.
 
-The developer was thinking about the fields the form shows, such as name and bio. The attacker sends the fields the *model* has: `role`, `is_admin`, `email_verified`, `owner_id`, `balance`. Nothing in the request is malformed, so validation waves it through: `"admin"` is a perfectly valid value for `role`. The question nobody asked is whether *this user* may set it.
+*Mass assignment* (also called *autobinding*) is that kitchen in code. To save typing, the developer copies every field of the incoming request onto an object and saves it: `setattr` in a loop, `Object.assign(user, req.body)`, or a framework that binds the request straight to a database entity.
 
-Walk-through: the profile page sends `{"display_name": "Ann"}` to `PATCH /api/me`. The attacker opens the browser's dev tools, replays the request as `{"display_name": "Ann", "role": "admin"}`, the handler copies both keys, and the next page load shows the admin menu. Finding field names takes no genius: API responses often return the whole object, and JavaScript bundles, API docs and plain guessing (`isAdmin`, `is_admin`, `admin`) cover the rest. OWASP's API Security Top 10 (2023) files this, together with responses that expose too many fields, as API3 *Broken Object Property Level Authorization*: the user may edit the object, just not every property of it.
+The developer was thinking of the fields the *form* shows, such as name and bio. The attacker thinks of the fields the *object* has: `role`, `is_admin`, `email_verified`, `owner_id`, `balance`. Validation waves them through, because `"admin"` is a perfectly valid value for `role`. The question nobody asked is whether *this user* may set it.
+
+Walk-through: the profile page sends `{"display_name": "Ann"}` to `PATCH /api/me`. Ann opens the browser's dev tools and sends the request again, as `{"display_name": "Ann", "role": "admin"}`. The handler copies both fields, and the next time the page loads, there is an admin menu.
+
+How did she know the field was called `role`? Often the API tells you: many responses return the whole object, internal fields included. JavaScript bundles and API docs help too, and otherwise there is plain guessing (`isAdmin`, `is_admin`, `admin`).
+
+OWASP's API Security Top 10 (2023) lists this as API3, *Broken Object Property Level Authorization*, together with responses that reveal too many fields. In plain words: the user may edit the object, just not *every part* of it.
 
 ## Impact
-Anything stored in a column the user shouldn't touch is up for grabs: promote yourself to admin, skip email verification, set `paid: true` or `status: "approved"`, top up your own `balance`, or change `user_id` / `tenant_id` to move a record into someone else's account. The best-known case is from March 2012. Egor Homakov added a hidden `public_key[user_id]` field to GitHub's "add SSH key" form and set it to the ID of the Rails project. GitHub's Rails controller assigned it without question, so his key was saved as belonging to Rails, and he pushed a commit to the `rails/rails` repository to make his point. Within weeks the Rails team announced *strong parameters* (an explicit allowlist in the controller), which became the default in Rails 4. The bug is still around: in 2025 Tenable reported CVE-2025-2304 in Camaleon CMS (fixed in 2.9.1), where the password-change action passed parameters through Rails' `permit!`, a method that permits *everything*. A logged-in user could add a `role` field to the request and become an administrator. The allowlist feature existed; the code opted out of it.
+Everything stored on the object is up for grabs. An attacker can promote themselves to admin, skip email verification, set `paid: true`, or top up their own `balance`. By changing `user_id` or `tenant_id`, they can move a record into someone else's account.
+
+The best-known victim is GitHub. In March 2012, Egor Homakov added a hidden field, `public_key[user_id]`, to GitHub's form for updating an SSH key, and filled in the user ID of an account with access to the Rails project. GitHub, itself built with Ruby on Rails, assigned the field without question, so his key was saved as if it belonged to that account. He then pushed a commit to the `rails/rails` repository to make his point. It worked: within weeks the Rails team announced *strong parameters*, which make the developer list the fields a request may set, and they became the default in Rails 4.
+
+A safety feature only helps if it stays on, though. In 2025, Tenable reported CVE-2025-2304 in Camaleon CMS, which runs on Rails. Its password-change action used `permit!`, the method that tells strong parameters to allow *everything*. Any logged-in user could add a `role` field while changing their password, and come out as an administrator (fixed in 2.9.1).
 
 ## Prevention
 - Allowlist, don't blocklist: name the exact fields each endpoint may change (`pick`, strong parameters, a schema with unknown fields rejected). A blocklist of "dangerous" fields misses the next column someone adds.
@@ -39,7 +49,8 @@ Q: `PATCH /api/me` runs `user.update(request.json)`. The UI only sends `display_
 - [ ] Yes: the UI never sends other fields
 - [ ] Yes: validation rejects bad values, so `role` can't be set to anything invalid
 - [x] No: the attacker writes the request, not the UI, and `"role": "admin"` is a perfectly *valid* value
-> The form is a suggestion; anyone can replay the request with curl or a proxy and add keys. Validation answers "is this a legal value for the field?", not "may this user change this field?", and `admin` is a legal role. The server has to decide which fields are writable.
+- [ ] No, but it would be if the endpoint required a login
+> The form is a suggestion; anyone can replay the request with curl or a proxy and add keys. Validation answers "is this a legal value for the field?", not "may this user change this field?", and `admin` is a legal role. Requiring a login doesn't help, because the attacker has an account: it's their own profile they are editing. The server has to decide which fields are writable.
 
 Q: Which fix is most robust?
 - [x] Bind the body to a DTO that contains only `display_name` and `bio`, then copy those two onto the user
@@ -50,13 +61,14 @@ Q: Which fix is most robust?
 
 Q: An app returns `{"id": 7, "name": "Ann", "plan": "free", "trial_ends": "2026-01-01"}` from `GET /api/me`. Why does that matter for mass assignment?
 - [ ] It doesn't: reads and writes go through different endpoints
-- [x] It tells the attacker the internal field names to try in a write request, such as `"plan": "enterprise"`
 - [ ] It's only a problem if the response is cached by a proxy
-> Attackers copy field names from responses straight into `PATCH`/`PUT` bodies. Returning only what the client needs (a response DTO) removes the hints and limits data exposure. OWASP files both problems under API3:2023.
+- [x] It tells the attacker the internal field names to try in a write request, such as `"plan": "enterprise"`
+- [ ] It doesn't, as long as the IDs are random instead of sequential
+> Attackers copy field names from responses straight into `PATCH`/`PUT` bodies. Returning only what the client needs (a response DTO) removes the hints and limits data exposure. Random IDs make it harder to find *other* people's objects, but here the attacker edits their own. OWASP files both problems under API3:2023.
 
 Q: `POST /api/projects` accepts `{"name": "Q3 plan", "owner_id": 42}`, and the client always fills `owner_id` with the logged-in user's ID. What should the server do?
 - [ ] Trust it, because the client code sets it correctly
 - [ ] Check that user 42 exists before saving
 - [ ] Allowlist `owner_id` along with `name`, since the client needs to send it
 - [x] Ignore or reject `owner_id` from the body and set the owner from the session
-> Ownership fields (`user_id`, `owner_id`, `tenant_id`) are as dangerous as role flags: this is the exact field from the 2012 GitHub incident. Checking that user 42 exists only confirms the victim is real. Putting it on the allowlist makes the bug official. The server already knows who is logged in, so it should never ask.
+> Ownership fields (`user_id`, `owner_id`, `tenant_id`) are as dangerous as role flags: the 2012 GitHub incident came down to a single `user_id`. Checking that user 42 exists only confirms the victim is real. Putting it on the allowlist makes the bug official. The server already knows who is logged in, so it should never ask.
