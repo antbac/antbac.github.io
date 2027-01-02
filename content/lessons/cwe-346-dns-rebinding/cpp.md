@@ -1,6 +1,6 @@
 # CWE-346
 applicability: native
-context: settings page of a network camera (cpp-httplib)
+context: settings API of a network camera (cpp-httplib)
 
 ## Vulnerable
 ```cpp
@@ -44,4 +44,4 @@ void start_admin(httplib::Server& srv, std::set<std::string> hosts, std::string 
 The camera checks where the connection comes from, and after DNS rebinding it comes from a perfectly good place: the laptop of somebody in the living room. The browser on that laptop has opened `http://evil.example`, whose name now points to `192.168.1.20`. The camera sees a private address and hands over the Wi-Fi password, and the page can read it. Localhost isn't the only target: every device in the network that trusts its neighbours has this problem.
 
 ## Fix
-The camera now accepts only requests that were addressed to *it*: `Host` must be one of its own names, without a port because it uses port 80. It also asks for a secret that the owner receives when setting it up, compared in constant time by `same_secret`. Either check would stop the rebound page, which can't change `Host` and doesn't know the token. The token also stops other devices in the network, which can send any `Host` they like.
+The camera now accepts only requests that were addressed to *it*: `Host` must be one of its own names, without a port because it uses port 80. It also asks for a secret that the owner receives when setting it up and that the camera's app sends in a header, compared in constant time by `same_secret`. Either check would stop the rebound page, which can't change `Host` and doesn't know the token. The token also stops other devices in the network, which can send any `Host` they like. Over plain HTTP, though, somebody in the network might read the token on its way, so a real product should use HTTPS as well.

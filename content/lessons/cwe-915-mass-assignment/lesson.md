@@ -9,6 +9,7 @@
   https://nvd.nist.gov/vuln/detail/CVE-2025-2304
   https://www.tenable.com/security/research/tra-2025-09
   https://github.com/advisories/GHSA-rp28-mvq3-wf8j
+  https://github.com/owen2345/camaleon-cms/blob/2.9.0/app/controllers/camaleon_cms/admin/users_controller.rb (updated_ajax: params.require(:password).permit!; the user's field is called role; 2.9.1 permits only the two password fields)
 -->
 # CWE-915
 order: 27
