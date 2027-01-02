@@ -159,6 +159,12 @@ function parseSections(body, file) {
   }));
 }
 
+// A line with nothing to spot: only brackets and punctuation, or only a comment.
+function hasNoCode(line, langId) {
+  const bare = line.replace(/\/\*.*?\*\//g, ""); // code may follow a closed /* comment */
+  return !/\w/.test(bare) || /^\s*(?:\/\/|\/\*)/.test(bare) || (["python", "php"].includes(langId) && /^\s*#(?!\[)/.test(bare));
+}
+
 // Line markers: ">>> " marks vulnerable lines, "+++ " highlights fixed lines.
 const MARKERS = [">>>", "+++"];
 
@@ -192,6 +198,8 @@ function extractCode(text, marker, file, where, langId) {
       const line = raw.slice(marker.length + 1);
       // A marked blank line can't be meaningfully picked in "Spot the bug" or highlighted.
       if (!line.trim()) err(file, `${where}: "${marker}" marks an empty line (line ${lines.length + 1}); mark only lines with code`);
+      // Any marked line on its own counts as solving the exercise. (Secure may highlight a whole added block.)
+      else if (marker === ">>>" && hasNoCode(line, langId)) err(file, `${where}: ">>>" marks a line without code of its own, which would count as a right answer: ${line.trim().slice(0, 40)}`);
       marked.push(lines.length + 1);
       lines.push(line);
     } else {
@@ -465,11 +473,18 @@ export function loadContent({ verbose = false } = {}) {
       if (!LANGUAGE_META.includes(k)) err(file, `unknown front matter field "${k}" (allowed: ${LANGUAGE_META.join(", ")})`);
     }
     if (entry !== `${meta.id}.md`) err(file, `file name must match the language id ("${meta.id}.md")`);
+    // The id is part of every lesson's address (#/cwe/89/<id>) and a file name.
+    if (!/^[a-z][a-z0-9-]*$/.test(meta.id)) err(file, `language id must be lowercase letters, digits and dashes, starting with a letter, got "${meta.id}"`);
+    if (hasMarkdown(meta.name)) err(file, `"name" is shown as plain text, so Markdown would appear literally`);
     if (meta.id === "lesson") err(file, `"lesson" is reserved (lesson.md holds the weakness text)`);
     if (body.trim()) err(file, `only front matter belongs here; examples go in content/lessons/<lesson>/${meta.id}.md`);
     checkNumber(file, "front matter", "order", meta.order);
     checkInline(file, "memoryNote", meta.memoryNote);
     if (languages.some((l) => l.id === meta.id)) err(file, `duplicate language id "${meta.id}"`);
+    for (const key of ["name", "order"]) {
+      const twin = meta[key] && languages.find((l) => String(l[key]) === String(key === "order" ? Number(meta.order) : meta.name));
+      if (twin) err(file, `has the same "${key}" as ${twin.id}.md: ${meta[key]}`);
+    }
     if (HIGHLIGHT_LANGS && !HIGHLIGHT_LANGS.has(meta.id)) {
       warn(`${meta.id}: no keyword list in assets/js/highlight.js; code is shown without keyword highlighting`);
     }

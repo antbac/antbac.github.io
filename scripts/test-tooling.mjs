@@ -6,7 +6,7 @@
 //
 // The build's validation is what stops a malformed lesson from reaching the site, but a change to
 // the validator could quietly switch a check off. This copies the repository's content and scripts into
-// a temporary folder and, on that copy only, checks that:
+// a temporary folder and, on such copies only, checks that:
 //   - the current content passes `--check`, and rebuilding it leaves content.js unchanged;
 //   - each kind of broken content (a missing or misplaced marker, a misspelled field or heading,
 //     a bad quiz line, an unknown category, trailing whitespace, the wrong indentation, a misnamed
@@ -37,17 +37,22 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import vm from "node:vm";
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import * as project from "./lib/project.mjs";
 import { syntaxProblem } from "./lib/syntax.mjs";
 
 const { ROOT } = project;
-const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "sca-tooling-"));
-process.on("exit", () => fs.rmSync(TMP, { recursive: true, force: true })); // also when a check throws
-// Everything build.mjs and new-lesson.mjs read or write.
-for (const p of ["scripts", "content", "assets", "README.md", "index.html"]) {
-  fs.cpSync(path.join(ROOT, p), path.join(TMP, p), { recursive: true });
-}
+const TMP_BASE = fs.mkdtempSync(path.join(os.tmpdir(), "sca-tooling-"));
+process.on("exit", () => fs.rmSync(TMP_BASE, { recursive: true, force: true })); // also when a check throws
+// A copy of everything build.mjs and new-lesson.mjs read or write.
+const makeCopy = (name) => {
+  const dir = path.join(TMP_BASE, name);
+  for (const p of ["scripts", "content", "assets", "README.md", "index.html"]) {
+    fs.cpSync(path.join(ROOT, p), path.join(dir, p), { recursive: true });
+  }
+  return dir;
+};
+const TMP = makeCopy("main");
 
 const failures = [];
 let passed = 0;
@@ -168,30 +173,15 @@ const BROKEN = [
   ["soft hyphen", `${L}/lesson.md`, sub("## Impact\n", "## Impact\nAn in\u00adput.\n\n"), "invisible character (U+00AD)"],
   ["control character in code", `${L}/python.md`, sub(/^>>> /m, ">>> \u0007"), "invisible character (U+0007)"],
   ["blank line at the start of a code block", `${L}/python.md`, sub("```python\n", "```python\n\n"), "starts or ends with a blank line"],
+  [">>> on a line with only a bracket", `${L}/java.md`, sub(/^>>> /m, ">>> }\n>>> "), "marks a line without code of its own"],
+  [">>> on a // comment", `${L}/java.md`, sub(/^>>> /m, ">>> // look here\n>>> "), "marks a line without code of its own"],
+  [">>> on a # comment", `${L}/python.md`, sub(/^>>> /m, ">>> # look here\n>>> "), "marks a line without code of its own"],
+  ["two languages with the same name", "content/languages/go.md", sub("name: Go", "name: PHP"), `has the same "name" as`],
+  ["two languages with the same order", "content/languages/go.md", sub(/^order: .*$/m, "order: 1"), `has the same "order" as`],
+  ["Markdown in a language name", "content/languages/go.md", sub("name: Go", "name: **Go**"), `"name" is shown as plain text`],
 ];
 
 const before = readTmp(OUT);
-for (const [name, rel, edit, expected] of BROKEN) {
-  const original = readTmp(rel);
-  fs.writeFileSync(tmp(rel), edit(original));
-  const r = run("build.mjs");
-  fs.writeFileSync(tmp(rel), original);
-  check(`build fails on: ${name}`, r.code === 1 && r.out.includes(expected), `expected exit 1 with "${expected}", got exit ${r.code}:\n${r.out}`);
-  check(`content.js left alone on: ${name}`, readTmp(OUT) === before);
-  fs.writeFileSync(tmp(OUT), before); // so one failure doesn't cascade into the next cases
-}
-
-// Stray files in the content tree.
-for (const [name, rel, expected] of [
-  ["example file for an unknown language", `${L}/ruby.md`, "unexpected file; examples are named after a language"],
-  ["file directly in content/", "content/notes.md", "unexpected file or folder; content/ holds only"],
-  ["file directly in content/lessons", "content/lessons/notes.md", "unexpected file (each lesson is a folder"],
-]) {
-  fs.writeFileSync(tmp(rel), "# CWE-89\n");
-  const r = run("build.mjs");
-  fs.rmSync(tmp(rel));
-  check(`build fails on: ${name}`, r.code === 1 && r.out.includes(expected), r.out);
-}
 
 // Hidden files that an operating system or editor leaves behind are not content.
 {
@@ -207,6 +197,10 @@ for (const [name, rel, expected] of [
 // null (delete the file or folder). Everything is restored afterwards.
 const G = "content/lessons/cwe-89-sql-injection/go.md";
 const SCENARIOS = [
+  ["example file for an unknown language", { [`${L}/ruby.md`]: "# CWE-89\n" }, "unexpected file; examples are named after a language"],
+  ["file directly in content/", { "content/notes.md": "# CWE-89\n" }, "unexpected file or folder; content/ holds only"],
+  ["file directly in content/lessons", { "content/lessons/notes.md": "# CWE-89\n" }, "unexpected file (each lesson is a folder"],
+  ["language id that can't be part of a URL", { "content/languages/C Sharp.md": "---\nid: C Sharp\nname: C Sharp\n---\n" }, "language id must be lowercase letters"],
   ["lesson folder id with a leading zero", { "content/lessons/cwe-089-again/lesson.md": "# CWE-089\n" }, "folder name must be cwe-<id>-<slug>"],
   ["lesson folder name with capitals", { "content/lessons/CWE-9999-Upper/lesson.md": "# CWE-9999\n" }, "folder name must be cwe-<id>-<slug> in lowercase"],
   ["two folders for one CWE", { "content/lessons/cwe-89-again/lesson.md": "# CWE-89\n" }, "CWE-89 already has a lesson folder"],
@@ -245,10 +239,10 @@ const WARNINGS = [
   ["index.html description missing a language", { "index.html": sub(" and PHP.", ".") }, "index.html meta description does not mention PHP"],
 ];
 
-const applyFiles = (files) => {
+const applyFiles = (dir, files) => {
   const saved = new Map();
   for (const rel of Object.keys(files)) {
-    const p = tmp(rel);
+    const p = path.join(dir, rel);
     saved.set(rel, fs.existsSync(p) ? fs.readFileSync(p, "utf8") : undefined);
   }
   for (const [rel, change] of Object.entries(files)) {
@@ -256,40 +250,59 @@ const applyFiles = (files) => {
     // (so { old: null, new: (t) => t } renames a file).
     const source = saved.get(rel) ?? [...saved.entries()].find(([r]) => files[r] === null)?.[1];
     const next = typeof change === "function" ? change(source) : change;
-    if (next === null) fs.rmSync(tmp(rel), { force: true });
-    else { fs.mkdirSync(path.dirname(tmp(rel)), { recursive: true }); fs.writeFileSync(tmp(rel), next); }
+    if (next === null) fs.rmSync(path.join(dir, rel), { force: true });
+    else { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), next); }
   }
   return () => {
     for (const [rel, text] of saved) {
       if (text === undefined) {
-        fs.rmSync(tmp(rel), { force: true });
+        fs.rmSync(path.join(dir, rel), { force: true });
         // Remove a folder created for the case, such as a new lesson folder, once it is empty.
-        const dir = path.dirname(tmp(rel));
-        if (fs.existsSync(dir) && !fs.readdirSync(dir).length) fs.rmdirSync(dir);
-      } else fs.writeFileSync(tmp(rel), text);
+        const folder = path.dirname(path.join(dir, rel));
+        if (fs.existsSync(folder) && !fs.readdirSync(folder).length) fs.rmdirSync(folder);
+      } else fs.writeFileSync(path.join(dir, rel), text);
     }
   };
 };
-for (const [name, files, expected] of SCENARIOS) {
-  const restore = applyFiles(files);
-  const r = run("build.mjs");
-  restore();
-  check(`build fails on: ${name}`, r.code === 1 && r.out.includes(expected), `expected exit 1 with "${expected}", got exit ${r.code}:\n${r.out}`);
-  check(`content.js left alone on: ${name}`, readTmp(OUT) === before);
-  fs.writeFileSync(tmp(OUT), before);
-}
-for (const [name, files, expected] of WARNINGS) {
-  const restore = applyFiles(files);
-  const r = run("build.mjs");
-  restore();
-  const warned = r.out.split("\n").some((l) => l.startsWith("warning:") && l.includes(expected));
-  check(`build warns on: ${name}`, r.code === 0 && warned, `expected exit 0 with a warning "${expected}", got exit ${r.code}:\n${r.out}`);
-  fs.writeFileSync(tmp(OUT), before); // a successful build rewrites content.js for the edited content
-}
-{
-  const r = run("build.mjs", "--check");
-  check("the temporary copy is back to the original content after the cases above", r.code === 0, r.out);
-}
+
+// Each case is one build of an edited copy. There are over a hundred, so several run at the same time,
+// each worker on a copy of its own; results are reported in the order of the lists above.
+const CASES = [
+  ...BROKEN.map(([name, rel, edit, expected]) => ({ name, files: { [rel]: edit }, expected, fails: true })),
+  ...SCENARIOS.map(([name, files, expected]) => ({ name, files, expected, fails: true })),
+  ...WARNINGS.map(([name, files, expected]) => ({ name, files, expected, fails: false })),
+];
+const buildIn = (dir, ...args) => new Promise((resolve) => {
+  execFile(process.execPath, [path.join(dir, "scripts/build.mjs"), ...args], { maxBuffer: 1 << 26 }, (e, stdout, stderr) => {
+    resolve({ code: e ? e.code : 0, out: stdout + stderr });
+  });
+});
+const results = new Array(CASES.length);
+let nextCase = 0;
+await Promise.all(Array.from({ length: Math.min(4, os.cpus().length || 1) }, async (_, worker) => {
+  const dir = makeCopy(`worker-${worker}`);
+  const out = path.join(dir, OUT);
+  while (nextCase < CASES.length) {
+    const i = nextCase++;
+    const restore = applyFiles(dir, CASES[i].files);
+    const r = await buildIn(dir);
+    restore();
+    results[i] = { ...r, untouched: fs.readFileSync(out, "utf8") === before };
+    fs.writeFileSync(out, before); // a successful build rewrites it; and one failure mustn't affect the next case
+  }
+  const r = await buildIn(dir, "--check");
+  check(`temporary copy ${worker} is back to the original content after its cases`, r.code === 0, r.out);
+}));
+CASES.forEach(({ name, expected, fails }, i) => {
+  const { code, out, untouched } = results[i];
+  if (fails) {
+    check(`build fails on: ${name}`, code === 1 && out.includes(expected), `expected exit 1 with "${expected}", got exit ${code}:\n${out}`);
+    check(`content.js left alone on: ${name}`, untouched);
+  } else {
+    const warned = out.split("\n").some((l) => l.startsWith("warning:") && l.includes(expected));
+    check(`build warns on: ${name}`, code === 0 && warned, `expected exit 0 with a warning "${expected}", got exit ${code}:\n${out}`);
+  }
+});
 
 // A hand-edited content.js is caught by --check.
 {
@@ -315,6 +328,16 @@ for (const [name, files, expected] of WARNINGS) {
   fs.writeFileSync(tmp(`${L}/lesson.md`), original);
   fs.writeFileSync(tmp(OUT), before);
   check("build accepts underscores, entities and brackets where they are harmless", r.code === 0, r.out);
+}
+
+// Marked lines that start like a comment but are code.
+{
+  const edits = { [`${L}/java.md`]: "/* note */ f();", [`${L}/php.md`]: "#[Route('/x')]", "content/lessons/cwe-120-classic-buffer-overflow/cpp.md": "#define N 8" };
+  const restore = applyFiles(TMP, Object.fromEntries(Object.entries(edits).map(([rel, line]) => [rel, sub(/^>>> /m, `>>> ${line}\n>>> `)])));
+  const r = run("build.mjs");
+  restore();
+  fs.writeFileSync(tmp(OUT), before);
+  check("build accepts >>> on attributes, directives and code after a comment", r.code === 0, r.out);
 }
 
 // CRLF line endings (a Windows checkout with core.autocrlf) are not mistaken for changes.

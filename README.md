@@ -37,7 +37,7 @@ Any current Node.js works (CI uses Node 22); there is nothing to install, not ev
 
 The build **fails** with a file name and a reason when content is malformed, such as a missing or misspelled field, a wrong `>>>`/`+++` marker, a broken quiz line or Markdown the site can't show, or a JavaScript example that doesn't parse ([CONTRIBUTING.md](CONTRIBUTING.md) has the rules). It **warns** about gaps, such as missing examples, unbalanced brackets in an example or a README/`index.html` language list or lesson total that no longer matches the content. Rebuilding unchanged content leaves `content.js` byte-for-byte identical; its `generated` date only moves when the content does.
 
-If you change the tooling itself (anything in `scripts/`, or `package.json`), also run its self-test. It needs nothing installed, works on a temporary copy of the repository, and checks that malformed content is still rejected, that the scripts still work, and that the docs still match the code (see "Change the tooling" in [CONTRIBUTING.md](CONTRIBUTING.md)):
+If you change the tooling itself (anything in `scripts/`, or `package.json`), also run its self-test. It needs nothing installed, works on temporary copies of the repository, and checks that malformed content is still rejected, that the scripts still work, and that the docs still match the code (see "Change the tooling" in [CONTRIBUTING.md](CONTRIBUTING.md)):
 
 ```bash
 node scripts/test-tooling.mjs

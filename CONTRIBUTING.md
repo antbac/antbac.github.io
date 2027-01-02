@@ -108,7 +108,7 @@ Rules:
 - Prefix vulnerable lines with `>>> ` (these are the "correct answers" in *Spot the bug*).
 - Prefix fixed lines with `+++ ` to highlight them.
 - A marker goes at the very start of the line, before the code's indentation.
-- Mark only lines that contain code; a marker on an empty line is rejected.
+- Mark only lines that contain code; a marker on an empty line is rejected, and so is `>>> ` on a line with only brackets or a comment, because picking any one marked line solves the exercise.
 - Indent code with spaces, except Go, which is indented with tabs as `gofmt` does (`TAB_INDENTED` in `scripts/lib/project.mjs`); the build rejects the other kind of indentation, which usually means code was pasted from somewhere else.
 - The marker is followed by one space, then the line as written. Use `>>> ` only in *Vulnerable* and `+++ ` only in *Secure*; the build rejects a marker in the wrong block or without its space.
 - The code must be syntactically complete. The build rejects a JavaScript example that Node can't parse (`import`, `export` and top-level `await` or `return` are fine), and warns about unbalanced brackets in the other languages (see `scripts/lib/syntax.mjs`). Nothing checks that the code compiles or runs.
@@ -151,10 +151,10 @@ Front matter fields (all on one line each):
 
 | Field | Required | Meaning |
 |---|---|---|
-| `id` | yes | URL segment and highlighter key, e.g. `python` |
-| `name` | yes | Display name |
+| `id` | yes | URL segment and highlighter key, e.g. `python`: lowercase letters, digits and dashes |
+| `name` | yes | Display name (plain text); unique |
 | `ext` | no | File extension (defaults to `id`); included in the data, not currently displayed |
-| `order` | no | Position in the language picker (number, default 99) |
+| `order` | no | Position in the language picker (number, default 99); unique when given |
 | `frameworks` | no | Frameworks the examples use; included in the data, not currently displayed |
 | `memoryNote` | no | Shown on examples marked `applicability: limited`; required once the language has such an example |
 
@@ -263,7 +263,7 @@ Everything is in `scripts/` and runs on Node alone (only `scripts/smoke.mjs` nee
 | `scripts/new-lesson.mjs` | The templates for new lessons and examples |
 | `scripts/test-tooling.mjs` | The self-test for all of the above |
 
-After changing any of these, run `npm test`. The self-test works on a temporary copy of the repository, needs nothing installed, and also fails when this file or `README.md` no longer matches the code (fields, sections, lab ids, highlighter languages, repository paths, section links, the README's file list, Playwright version). Common changes:
+After changing any of these, run `npm test`. The self-test works on temporary copies of the repository, needs nothing installed, and also fails when this file or `README.md` no longer matches the code (fields, sections, lab ids, highlighter languages, repository paths, section links, the README's file list, Playwright version). Common changes:
 
 - **New field or section:** add it to the list in `scripts/lib/project.mjs`, use it in `scripts/lib/content.mjs`, and document it here.
 - **New validation rule:** add it to `scripts/lib/content.mjs` and a case for it to `scripts/test-tooling.mjs`: an error that one file edit triggers goes in `BROKEN`, one that needs a new, renamed or deleted file (or several edits) in `SCENARIOS`, and a warning in `WARNINGS`.
