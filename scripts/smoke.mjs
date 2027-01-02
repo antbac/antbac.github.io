@@ -9,8 +9,9 @@
 //   node scripts/build.mjs && node scripts/smoke.mjs
 //
 // It checks: home, progress and about pages; every lesson in every language that has an
-// example (code lines, marked lines, quiz and payload lab are present); that solving an
-// exercise, its hint, reveal, code view and retry buttons, the quiz, the pager links and the
+// example (code lines, quiz and payload lab are present, picking the marked lines solves the
+// exercise and shows the fix, and the right quiz answers give a full score); that an
+// exercise's hint, reveal, code view and retry buttons, the quiz, the pager links and the
 // progress table (and its reset) work on one lesson; and that the
 // home page category filter, search and language picker, the lesson language tabs, every preset
 // of every payload lab and the theme toggle respond. Nothing is written to the repository.
@@ -84,6 +85,22 @@ for (const c of C.cwes) {
     if ((await page.locator("fieldset.q").count()) !== c.quiz.length) fail(current, "quiz questions missing");
     if ((await page.locator(".checklist li").count()) !== c.prevention.length) fail(current, "prevention items missing");
     if (c.playground && !(await page.locator("[data-lab] [data-lab-input]").count())) fail(current, `payload lab "${c.playground}" did not render`);
+    // Solve the exercise and the quiz, clicking inside the page: over 350 pages, one round trip
+    // each keeps this fast. Real mouse and keyboard input is tested on one lesson below.
+    const problems = await page.evaluate(({ vulnerable, secure, quiz }) => {
+      const app = document.getElementById("app");
+      const found = [];
+      const marked = (sel) => [...app.querySelectorAll(`[data-solution] ${sel} .line`)].flatMap((el, i) => (el.matches(".bad, .good") ? [i + 1] : [])).join();
+      for (const n of vulnerable) app.querySelector(`[data-line="${n}"]`).click();
+      app.querySelector("[data-check]").click();
+      if (!app.querySelector("[data-feedback]").textContent.startsWith("Correct")) found.push("picking the marked lines did not solve the exercise");
+      if (marked(".pane-vuln") !== vulnerable.join()) found.push("the solution does not highlight the vulnerable lines");
+      if (marked(".pane-secure") !== secure.join()) found.push("the solution does not highlight the fixed lines");
+      quiz.forEach((answer, qi) => app.querySelector(`[data-q="${qi}"] [data-opt="${answer}"]`).click());
+      if (!app.querySelector("[data-quiz-score]").textContent.includes(`${quiz.length}/${quiz.length}`)) found.push("the right quiz answers did not give a full score");
+      return found;
+    }, { vulnerable: ex.vulnerable.lines, secure: ex.secure.lines, quiz: c.quiz.map((q) => q.answer) });
+    for (const p of problems) fail(current, p);
   }
 }
 
@@ -91,6 +108,7 @@ for (const c of C.cwes) {
 const c0 = C.cwes[0];
 const l0 = C.languages.find((l) => l.examples[c0.id]);
 await page.evaluate(() => localStorage.clear());
+await page.reload(); // app.js also keeps the progress in memory
 await visit(`#/cwe/${c0.id}/${l0.id}`);
 const ex0 = l0.examples[c0.id];
 await page.click(`[data-line="${ex0.vulnerable.lines[0]}"]`);
@@ -107,7 +125,7 @@ if (!(await page.locator(".m-cell.m-solved").count())) fail(current, "solved exe
 // The other exercise controls: hint, reveal, code views, try again, retry quiz, and a line picked by
 // keyboard. The hint must be the lesson's category hint, which comes from content/categories.md.
 await page.evaluate(() => localStorage.clear());
-await page.reload(); // app.js also keeps the progress in memory
+await page.reload();
 await visit(`#/cwe/${c0.id}/${l0.id}`);
 await page.click("[data-hint]");
 const hint = C.categories.find((x) => x.name === c0.category).hint;
@@ -190,4 +208,4 @@ if (failures.length) {
   console.error(`\n${failures.length} problem(s) found.`);
   process.exit(1);
 }
-console.log(`OK: 3 pages and ${pages} lesson pages rendered without errors; exercise (solve, hint, reveal, views, retry), quiz, pager, progress, filters, language switching, payload labs (every preset) and theme toggle work.`);
+console.log(`OK: 3 pages and ${pages} lesson pages rendered without errors, each with its exercise and quiz solved; exercise (hint, reveal, views, retry), quiz, pager, progress, filters, language switching, payload labs (every preset) and theme toggle work.`);

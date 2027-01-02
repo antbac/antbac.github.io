@@ -43,7 +43,7 @@ If you change the tooling itself (anything in `scripts/`, or `package.json`), al
 node scripts/test-tooling.mjs
 ```
 
-A render smoke test opens every page and every lesson in a headless browser and fails on page errors, lessons that don't render, or broken quizzes, payload labs, filters, language switching and other navigation. It is the only part that needs a dependency (Playwright); CI runs it on every push and pull request, and you can run it locally. The Playwright version is pinned in `.github/workflows/check.yml`; install the same one (the smoke test warns if yours differs, and the tooling self-test fails if these docs name another version):
+A render smoke test opens every page and every lesson in a headless browser, solves each exercise and quiz, and fails on page errors, lessons that don't render, or broken exercises, quizzes, payload labs, filters, language switching and other navigation. It is the only part that needs a dependency (Playwright); CI runs it on every push and pull request, and you can run it locally. The Playwright version is pinned in `.github/workflows/check.yml`; install the same one (the smoke test warns if yours differs, and the tooling self-test fails if these docs name another version):
 
 ```bash
 npm install --no-save --no-package-lock playwright@1.63.0 && npx playwright install chromium   # once
